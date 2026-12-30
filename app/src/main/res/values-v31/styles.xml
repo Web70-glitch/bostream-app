@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 et plus : l'écran de démarrage du système reste vide (encre). L'animation de
+         l'application commence juste après, par le point ambre. -->
+    <style name="Theme.Bostream" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:colorBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:colorAccent">@color/ambre</item>
+        <item name="android:colorPrimary">@color/fond</item>
+        <item name="android:windowSplashScreenBackground">@color/fond</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

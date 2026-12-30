@@ -1,0 +1,543 @@
+// La fiche d'un film ou d'une série.
+import { Theme } from "theme.slint";
+import { Ui, Episode, Person, Version, Video, Fact } from "state.slint";
+import { Button, RoundButton, ChipRow, Press, Icon, Spinner, Fade, GridPoster } from "widgets.slint";
+
+// Une petite pastille de qualité (4K, Atmos…).
+component Badge inherits Rectangle {
+    in property <string> text;
+    height: 22px;
+    width: label.preferred-width + 16px;
+    horizontal-stretch: 0;
+    border-radius: 7px;
+    background: #8c99ff24;
+    label := Text { text: root.text; font-size: 11px; font-weight: 800; color: #c3caff; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+export component TitleScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    property <length> art-h: root.width * 0.82;
+    property <bool> long: false;
+    property <length> bar: root.top + 60px;
+    property <string> section: Ui.page-tabs.length > Ui.page-tab ? Ui.page-tabs[Ui.page-tab] : "";
+    property <int> columns: max(3, floor((self.width - 2 * Theme.gap + 10px) / 122px));
+    property <length> cell: (self.width - 2 * Theme.gap - (columns - 1) * 10px) / columns;
+    // Une autre fiche : on repart du haut.
+    property <int> nonce: Ui.page-nonce;
+    changed nonce => { scroll.content-y = 0; root.long = false; }
+    // Un autre onglet : son début reste en vue.
+    changed section => {
+        if (-scroll.content-y > tabs-box.y - root.bar) { scroll.content-y = -(tabs-box.y - root.bar); }
+    }
+
+    scroll := Flickable {
+        content-height: max(self.height, column.preferred-height);
+        column := VerticalLayout {
+            alignment: start;
+            spacing: 18px;
+            padding-bottom: root.bottom + 30px;
+
+            Rectangle {
+                height: root.art-h;
+                Image {
+                    source: Ui.page.has-backdrop ? Ui.page.backdrop : Ui.page.poster;
+                    width: 100%;
+                    height: 100%;
+                    image-fit: cover;
+                    opacity: Ui.page.has-backdrop || Ui.page.has-poster ? 1 : 0;
+                    animate opacity { duration: 400ms; easing: ease-out; }
+                }
+                Fade { y: parent.height * 0.35; height: parent.height * 0.65 + 1px; }
+                // L'heure et la batterie restent lisibles sur une image claire.
+                Rectangle { y: 0; height: root.top + 36px; background: @linear-gradient(180deg, #0b0c14bf 0%, #0b0c1400 100%); }
+                VerticalLayout {
+                    y: parent.height - self.preferred-height;
+                    height: self.preferred-height;
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    spacing: 8px;
+                    if Ui.page-has-logo: HorizontalLayout {
+                        alignment: start;
+                        Image { source: Ui.page-logo; width: min(root.width * 0.68, 300px); height: 86px; image-fit: contain; horizontal-alignment: ImageHorizontalAlignment.left; vertical-alignment: ImageVerticalAlignment.bottom; }
+                    }
+                    if !Ui.page-has-logo: Text { text: Ui.page.title; font-family: Theme.display; font-size: 31px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    if Ui.page.tagline != "": Text { text: Ui.page.tagline; font-family: Theme.display; font-italic: true; font-size: 14px; color: Theme.amber; wrap: word-wrap; }
+                    Text { text: Ui.page.meta; font-size: 12px; font-weight: 700; color: Theme.muted; wrap: word-wrap; }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 14px;
+                if Ui.page-badges.length > 0: HorizontalLayout {
+                    alignment: start;
+                    spacing: 7px;
+                    for b in Ui.page-badges: Badge { text: b; }
+                }
+                if Ui.page.loading: HorizontalLayout { alignment: center; Spinner { } }
+                if Ui.page.retry: Button { text: "Réessayer"; clicked => { Ui.open(Ui.page.key); } }
+                if Ui.page.action != "": Button {
+                    // Pendant un téléchargement, le bouton le dit et « Versions » reste là pour en prendre un autre.
+                    text: !Ui.page.available && Ui.page.waiting != "" ? "Bientôt prêt" : Ui.page.action;
+                    enabled: Ui.page.available || Ui.page.waiting == "";
+                    icon: Ui.page.available ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/download.svg");
+                    has-icon: true;
+                    clicked => { if Ui.page.available { Ui.play(); } else { Ui.ask-download(); } }
+                }
+                if Ui.page.progress > 0: VerticalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff1f;
+                        Rectangle { x: 0; width: parent.width * min(1, Ui.page.progress); border-radius: 2px; background: Theme.amber; }
+                    }
+                    if Ui.page-resume != "": Text { text: Ui.page-resume; font-size: 12px; color: Theme.faint; }
+                }
+                if Ui.page.waiting != "": Rectangle {
+                    border-radius: 14px;
+                    background: #8c99ff1f;
+                    VerticalLayout {
+                        padding: 13px;
+                        spacing: 8px;
+                        Text { text: Ui.page.waiting; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+                        Rectangle {
+                            height: 4px;
+                            border-radius: 2px;
+                            background: #ffffff1f;
+                            Rectangle { x: 0; width: parent.width * Ui.page.waiting-progress; border-radius: 2px; background: Theme.peri; }
+                        }
+                    }
+                }
+                if Ui.page.key != "" && !Ui.page.failed && !Ui.page.loading: HorizontalLayout {
+                    // Groupés au centre : deux boutons ne se retrouvent pas aux deux bords.
+                    alignment: center;
+                    spacing: 2px;
+                    // Six boutons tiennent aussi sur un écran étroit.
+                    property <length> each: min(64px, (root.width - 2 * Theme.gap - 10px) / 6);
+                    RoundButton {
+                        width: parent.each;
+                        icon: Ui.page.in-list ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/plus.svg");
+                        label: "Ma liste";
+                        active: Ui.page.in-list;
+                        clicked => { Ui.toggle-list(); }
+                    }
+                    RoundButton {
+                        width: parent.each;
+                        icon: @image-url("../assets/icons/heart.svg");
+                        label: "J'aime";
+                        active: Ui.page.liked;
+                        clicked => { Ui.toggle-like(); }
+                    }
+                    if Ui.page.can-follow: RoundButton {
+                        width: parent.each;
+                        icon: Ui.page.followed ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/fresh.svg");
+                        label: Ui.page.followed ? "Suivie" : "Suivre";
+                        active: Ui.page.followed;
+                        clicked => { Ui.toggle-follow(); }
+                    }
+                    if Ui.page.available && !Ui.me-kid: RoundButton {
+                        width: parent.each;
+                        icon: @image-url("../assets/icons/users.svg");
+                        label: "Ensemble";
+                        clicked => { Ui.watch-together(); }
+                    }
+                    if Ui.page-videos.length > 0: RoundButton {
+                        width: parent.each;
+                        icon: @image-url("../assets/icons/film.svg");
+                        label: "Annonce";
+                        clicked => { Ui.play-video(Ui.page-videos[0].key); }
+                    }
+                    if Ui.page.available && Ui.page.kind == "movie": RoundButton {
+                        width: parent.each;
+                        icon: Ui.page.kept == 2 ? @image-url("../assets/icons/checkc.svg") : @image-url("../assets/icons/download.svg");
+                        label: Ui.page.kept == 2 ? "Gardé" : Ui.page.kept == 1 ? "En cours" : "Hors ligne";
+                        active: Ui.page.kept > 0;
+                        clicked => { Ui.keep(); }
+                    }
+                    if Ui.page.can-download && Ui.page.kind == "movie": RoundButton {
+                        width: parent.each;
+                        icon: @image-url("../assets/icons/list.svg");
+                        label: "Versions";
+                        clicked => { Ui.ask-download(); }
+                    }
+                }
+                if Ui.page.overview != "": Press {
+                    squeeze: 1;
+                    clicked => { root.long = !root.long; }
+                    // La hauteur montrée, pas celle du texte entier : sinon un grand vide suit le résumé coupé.
+                    height: story.height + (more.visible ? 20px : 0px);
+                    story := Text {
+                        y: 0;
+                        width: parent.width;
+                        text: Ui.page.overview;
+                        font-size: 14px;
+                        color: #f4f0e8d0;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        height: root.long ? self.preferred-height : min(self.preferred-height, 84px);
+                    }
+                    more := Text {
+                        visible: story.preferred-height > 86px;
+                        y: story.height + 4px;
+                        x: 0;
+                        text: root.long ? "Réduire" : "Lire la suite";
+                        font-size: 12px;
+                        font-weight: 700;
+                        color: Theme.amber;
+                    }
+                }
+                if Ui.page-people != "": Text { text: Ui.page-people; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+                if Ui.page.genres != "": Text { text: Ui.page.genres; font-size: 12px; color: Theme.peri; font-weight: 700; wrap: word-wrap; }
+                if Ui.page-saga != "": Press {
+                    height: 76px;
+                    squeeze: 0.98;
+                    clicked => { Ui.open(Ui.page-saga-key); }
+                    Rectangle {
+                        border-radius: 16px;
+                        clip: true;
+                        background: Theme.card;
+                        if Ui.page-saga-has-art: Image { source: Ui.page-saga-art; width: 100%; height: 100%; image-fit: cover; }
+                        Rectangle { background: @linear-gradient(90deg, #0b0c14f2 0%, #0b0c14b3 60%, #0b0c1433 100%); }
+                        Text { x: 14px; y: 18px; width: parent.width - 60px; text: "Fait partie d'une saga"; font-size: 11px; font-weight: 700; color: Theme.muted; }
+                        Text { x: 14px; y: 37px; width: parent.width - 60px; text: Ui.page-saga; font-family: Theme.display; font-size: 17px; font-weight: 600; color: Theme.text; overflow: elide; }
+                        Icon { x: parent.width - 36px; y: 27px; source: @image-url("../assets/icons/right.svg"); tint: Theme.amber; }
+                    }
+                }
+            }
+
+            // Les onglets de la fiche : sous le résumé, puis collés en haut quand on descend.
+            tabs-box := Rectangle {
+                height: Ui.page-tabs.length > 0 ? 40px : 0px;
+                if Ui.page-tabs.length > 0: ChipRow {
+                    width: 100%;
+                    labels: Ui.page-tabs;
+                    current: Ui.page-tab;
+                    picked(i) => { Ui.pick-tab(i); }
+                }
+            }
+
+            if root.section == "Épisodes": VerticalLayout {
+                spacing: 12px;
+                if Ui.season-names.length > 1: ChipRow {
+                    labels: Ui.season-names;
+                    current: Ui.season-index;
+                    picked(i) => { Ui.pick-season-at(i); }
+                }
+                if !Ui.me-kid && Ui.page.can-download && Ui.episodes.length > 0: HorizontalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    Button {
+                        text: "Ajouter la saison au serveur";
+                        kind: "glass";
+                        icon: @image-url("../assets/icons/download.svg");
+                        has-icon: true;
+                        height: 42px;
+                        clicked => { Ui.download-season(); }
+                    }
+                }
+                if Ui.page.available && Ui.episodes.length > 0: HorizontalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    Button {
+                        text: "Garder la saison hors ligne";
+                        kind: "glass";
+                        icon: @image-url("../assets/icons/download.svg");
+                        has-icon: true;
+                        height: 42px;
+                        clicked => { Ui.keep-season(); }
+                    }
+                }
+                if Ui.episodes.length == 0: HorizontalLayout { alignment: center; padding: 20px; Spinner { } }
+                for e in Ui.episodes: Press {
+                    squeeze: 0.98;
+                    height: row.preferred-height;
+                    border-radius: 16px;
+                    background: self.down ? #ffffff0f : e.current ? #f5b94214 : transparent;
+                    clicked => { if e.available { Ui.play-episode(e.n); } else { Ui.download-episode(e.n); } }
+                    row := VerticalLayout {
+                        padding-left: Theme.gap;
+                        padding-right: Theme.gap;
+                        padding-top: 7px;
+                        padding-bottom: 7px;
+                        spacing: 7px;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Rectangle {
+                                width: 128px;
+                                height: 72px;
+                                border-radius: 10px;
+                                clip: true;
+                                background: Theme.card;
+                                Image { source: e.image; width: 100%; height: 100%; image-fit: cover; }
+                                Rectangle {
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 32px;
+                                    height: 32px;
+                                    border-radius: 16px;
+                                    background: #0b0c14bf;
+                                    Icon {
+                                        source: e.available ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/download.svg");
+                                        tint: e.available ? Theme.text : Theme.peri;
+                                        width: 16px;
+                                        height: 16px;
+                                        x: 8px;
+                                        y: 8px;
+                                    }
+                                }
+                                if e.progress > 0: Rectangle {
+                                    y: parent.height - 3px;
+                                    height: 3px;
+                                    background: #ffffff33;
+                                    Rectangle { x: 0; width: parent.width * min(1, e.progress); background: Theme.amber; }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text { text: e.title; font-size: 14px; font-weight: 700; color: e.available ? Theme.text : Theme.muted; wrap: word-wrap; }
+                                Text { text: e.meta; font-size: 11px; color: Theme.faint; wrap: word-wrap; }
+                            }
+                            // Garder cet épisode sur le téléphone.
+                            if e.available: Press {
+                                width: 40px;
+                                height: 72px;
+                                squeeze: 0.8;
+                                clicked => { Ui.keep-episode(e.n); }
+                                Rectangle {
+                                    x: 0;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 40px;
+                                    height: 40px;
+                                    border-radius: 20px;
+                                    background: e.kept == 2 ? #f5b9422e : e.kept == 1 ? #8c99ff2e : #ffffff12;
+                                    Icon {
+                                        x: 10px;
+                                        y: 10px;
+                                        source: e.kept == 2 ? @image-url("../assets/icons/checkc.svg") : @image-url("../assets/icons/download.svg");
+                                        tint: e.kept == 2 ? Theme.amber : e.kept == 1 ? Theme.peri : Theme.muted;
+                                    }
+                                }
+                            }
+                        }
+                        if e.overview != "": Text { text: e.overview; font-size: 12px; color: Theme.muted; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, 36px); }
+                    }
+                }
+            }
+
+            if root.section == "Similaires": VerticalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 10px;
+                for line in (Ui.similar.length + root.columns - 1) / root.columns: HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for c in root.columns: slot := Rectangle {
+                        property <int> n: line * root.columns + c;
+                        width: root.cell;
+                        height: root.cell * 1.5;
+                        if slot.n < Ui.similar.length: GridPoster {
+                            card: Ui.similar[slot.n];
+                            clicked => { Ui.open(Ui.similar[slot.n].key); }
+                        }
+                    }
+                }
+            }
+
+            if root.section == "Détails": VerticalLayout {
+                spacing: 18px;
+                if Ui.page-facts.length > 0: VerticalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    Rectangle {
+                        border-radius: 16px;
+                        background: Theme.card;
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 11px;
+                            for f in Ui.page-facts: HorizontalLayout {
+                                spacing: 12px;
+                                Text { text: f.label; width: 104px; font-size: 12px; font-weight: 700; color: Theme.faint; wrap: word-wrap; }
+                                Text { text: f.value; horizontal-stretch: 1; font-size: 13px; color: Theme.text; wrap: word-wrap; }
+                            }
+                        }
+                    }
+                }
+                if Ui.cast.length > 0: VerticalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    spacing: 12px;
+                    Text { text: "Distribution"; font-family: Theme.display; font-size: 19px; font-weight: 600; color: Theme.text; }
+                    for line in (Ui.cast.length + 1) / 2: HorizontalLayout {
+                        spacing: 10px;
+                        for c in 2: who := Rectangle {
+                            property <int> n: line * 2 + c;
+                            height: 52px;
+                            horizontal-stretch: 1;
+                            width: (root.width - 2 * Theme.gap - 10px) / 2;
+                            if who.n < Ui.cast.length: Rectangle {
+                                x: 0;
+                                y: 2px;
+                                width: 48px;
+                                height: 48px;
+                                border-radius: 24px;
+                                clip: true;
+                                background: Theme.card;
+                                if Ui.cast[who.n].has-image: Image { source: Ui.cast[who.n].image; width: 100%; height: 100%; image-fit: cover; }
+                            }
+                            if who.n < Ui.cast.length: Text { x: 57px; y: 8px; width: parent.width - 57px; text: Ui.cast[who.n].name; font-size: 12px; font-weight: 700; color: Theme.text; overflow: elide; }
+                            if who.n < Ui.cast.length: Text { x: 57px; y: 27px; width: parent.width - 57px; text: Ui.cast[who.n].role; font-size: 11px; color: Theme.faint; overflow: elide; }
+                        }
+                    }
+                }
+            }
+
+            if root.section == "Bandes-annonces": VerticalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 14px;
+                for v in Ui.page-videos: Press {
+                    squeeze: 0.98;
+                    height: (root.width - 2 * Theme.gap) * 0.5625 + 40px;
+                    clicked => { Ui.play-video(v.key); }
+                    Rectangle {
+                        y: 0;
+                        height: (root.width - 2 * Theme.gap) * 0.5625;
+                        border-radius: 16px;
+                        clip: true;
+                        background: Theme.card;
+                        if v.has-image: Image { source: v.image; width: 100%; height: 100%; image-fit: cover; }
+                        Rectangle {
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            width: 52px;
+                            height: 52px;
+                            border-radius: 26px;
+                            background: #0b0c14cc;
+                            Icon { source: @image-url("../assets/icons/play.svg"); x: 14px; y: 14px; width: 24px; height: 24px; }
+                        }
+                    }
+                    Text { y: parent.height - 34px; width: parent.width; text: v.name; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide; }
+                    Text { y: parent.height - 15px; width: parent.width; text: v.kind; font-size: 11px; color: Theme.faint; overflow: elide; }
+                }
+            }
+        }
+    }
+
+    // L'heure et la batterie restent lisibles quand la page passe dessous.
+    Rectangle {
+        y: 0;
+        height: root.top + 14px;
+        background: @linear-gradient(180deg, #0b0c14 0%, #0b0c14d9 70%, #0b0c1400 100%);
+        opacity: min(1, max(0, -scroll.content-y / 120px));
+    }
+    // Plus bas, une vraie barre avec le titre : la flèche ne flotte pas sur le texte.
+    Rectangle {
+        property <float> solid: min(1, max(0, (-scroll.content-y - root.art-h + root.bar + 40px) / 60px));
+        y: 0;
+        height: root.bar;
+        background: Theme.ink;
+        opacity: solid;
+        visible: solid > 0;
+        Text { x: 70px; y: root.top + 10px; height: 44px; width: parent.width - 84px; text: Ui.page.title; font-family: Theme.display; font-size: 18px; font-weight: 600; color: Theme.text; overflow: elide; vertical-alignment: center; }
+    }
+    if Ui.page-tabs.length > 0 && -scroll.content-y > tabs-box.y - root.bar: Rectangle {
+        y: root.bar;
+        height: 50px;
+        background: Theme.ink;
+        ChipRow {
+            y: 3px;
+            width: 100%;
+            labels: Ui.page-tabs;
+            current: Ui.page-tab;
+            picked(i) => { Ui.pick-tab(i); }
+        }
+    }
+
+    Press {
+        x: 14px;
+        y: root.top + 10px;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: #0b0c14b8;
+        clicked => { Ui.back(); }
+        Icon { source: @image-url("../assets/icons/left.svg"); x: 11px; y: 11px; }
+    }
+
+    // La liste des versions à télécharger, en feuille qui monte du bas.
+    if Ui.versions-open: Rectangle {
+        background: #05060ac7;
+        TouchArea { clicked => { Ui.close-versions(); } }
+        Rectangle {
+            y: parent.height * 0.24;
+            height: parent.height * 0.76;
+            background: Theme.ink2;
+            border-top-left-radius: 26px;
+            border-top-right-radius: 26px;
+            clip: true;
+            TouchArea { }
+            VerticalLayout {
+                padding-top: 18px;
+                spacing: 10px;
+                HorizontalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 3px;
+                        Text { text: Ui.versions-title; font-family: Theme.display; font-size: 19px; color: Theme.text; wrap: word-wrap; }
+                        Text { text: Ui.versions-note; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+                    }
+                    Press {
+                        width: 40px;
+                        height: 40px;
+                        clicked => { Ui.close-versions(); }
+                        Icon { source: @image-url("../assets/icons/close.svg"); tint: Theme.muted; x: 10px; y: 10px; width: 20px; height: 20px; }
+                    }
+                }
+                Flickable {
+                    content-height: max(self.height, found.preferred-height);
+                    found := VerticalLayout {
+                        alignment: start;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-bottom: root.bottom + 16px;
+                        spacing: 8px;
+                        for v in Ui.versions: Press {
+                            squeeze: 0.98;
+                            border-radius: 14px;
+                            background: self.down ? Theme.card2 : Theme.card;
+                            height: line.preferred-height;
+                            clicked => { Ui.pick-version(v.token); }
+                            line := HorizontalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        spacing: 8px;
+                                        if v.badge != "": Text { text: v.badge; font-size: 12px; font-weight: 800; color: Theme.amber; }
+                                        Text { text: v.detail; font-size: 12px; font-weight: 700; color: v.safe ? Theme.text : Theme.faint; }
+                                    }
+                                    Text { text: v.name; font-size: 11px; color: Theme.faint; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, 30px); }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon { source: @image-url("../assets/icons/download.svg"); tint: Theme.peri; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

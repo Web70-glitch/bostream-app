@@ -1,0 +1,286 @@
+// La fenêtre : quel écran montrer, la barre du bas et le petit message qui passe.
+import { Theme } from "theme.slint";
+import { Ui } from "state.slint";
+import { Icon, Press, Enter } from "widgets.slint";
+import { BootScreen, LoginScreen, ProfilesScreen } from "start.slint";
+import { Splash } from "splash.slint";
+import { EditorScreen } from "profile.slint";
+import { HomeScreen, SearchScreen, TvScreen } from "browse.slint";
+import { TitleScreen } from "title.slint";
+import { HubScreen } from "hub.slint";
+import { PartyScreen, AccountScreen, PrefSheet } from "social.slint";
+import { DownloadsScreen, KeepSheet } from "offline.slint";
+
+export * from "state.slint";
+export { Fx } from "theme.slint";
+export { Card } from "widgets.slint";
+
+// Un onglet de la barre : l'icône monte et passe en sombre sur la pastille ambre.
+component Tab inherits Press {
+    in property <image> icon;
+    in property <string> label;
+    in property <int> index;
+    property <bool> on: Ui.tab == root.index;
+    horizontal-stretch: 1;
+    squeeze: 0.86;
+    clicked => { Ui.go-tab(root.index); }
+    Icon {
+        source: root.icon;
+        tint: root.on ? Theme.on-amber : Theme.muted;
+        x: (parent.width - self.width) / 2;
+        y: root.on ? 12px : 13px;
+        width: 24px;
+        height: 24px;
+        animate y { duration: 260ms; easing: cubic-bezier(0.34, 1.6, 0.5, 1); }
+    }
+    // Une mise à jour attend dans « Moi ».
+    if root.index == 4 && Ui.update-ready && !root.on: Rectangle {
+        x: parent.width / 2 + 8px;
+        y: 10px;
+        width: 9px;
+        height: 9px;
+        border-radius: 5px;
+        background: Theme.amber;
+    }
+    Text {
+        y: 46px;
+        width: 100%;
+        text: root.label;
+        horizontal-alignment: center;
+        font-size: 11px;
+        font-weight: 800;
+        color: root.on ? Theme.text : Theme.faint;
+    }
+}
+
+// La barre du bas, détachée du bord : la pastille glisse jusqu'à l'onglet choisi.
+component Dock inherits Rectangle {
+    height: 70px;
+    border-radius: 26px;
+    background: #181b2af7;
+    border-width: 1px;
+    border-color: #ffffff17;
+    drop-shadow-blur: 26px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: #000000a6;
+    property <length> slot: (self.width - 8px) / 5;
+    Rectangle {
+        x: 4px + Ui.tab * root.slot + (root.slot - self.width) / 2;
+        y: 7px;
+        width: min(58px, root.slot - 6px);
+        height: 35px;
+        border-radius: 18px;
+        background: Theme.amber;
+        animate x { duration: 340ms; easing: cubic-bezier(0.34, 1.35, 0.5, 1); }
+    }
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        Tab { index: 0; label: "Accueil"; icon: @image-url("../assets/icons/home.svg"); }
+        Tab { index: 1; label: "Explorer"; icon: @image-url("../assets/icons/search.svg"); }
+        Tab { index: 2; label: "Salon"; icon: @image-url("../assets/icons/users.svg"); }
+        Tab { index: 3; label: "Télé"; icon: @image-url("../assets/icons/tv.svg"); }
+        Tab { index: 4; label: "Moi"; icon: @image-url("../assets/icons/user.svg"); }
+    }
+}
+
+// Une page d'onglet : elle glisse et se fond quand on change d'onglet.
+component Pane inherits Rectangle {
+    in property <int> index;
+    x: max(-1, min(1, root.index - Ui.tab)) * 44px;
+    opacity: Ui.tab == root.index ? 1 : 0;
+    visible: self.opacity > 0.02;
+    animate x { duration: 300ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    animate opacity { duration: 220ms; easing: ease-out; }
+    @children
+}
+
+// Le profil choisi s'avance au centre, avec la barre qui dit où en est l'ouverture.
+component Entering inherits Rectangle {
+    property <bool> open: Ui.entering;
+    property <bool> moved: false;
+    opacity: root.open ? 1 : 0;
+    visible: self.opacity > 0.01;
+    animate opacity { duration: root.open ? 160ms : 380ms; easing: ease-out; }
+    changed open => { if !self.open { self.moved = false; } }
+    Timer { interval: 30ms; running: root.open && !root.moved; triggered => { root.moved = true; } }
+    background: Theme.ink;
+    TouchArea { enabled: root.open; }
+    Rectangle {
+        width: parent.width * 1.6;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: parent.height * 0.42 - self.height / 2;
+        opacity: root.moved ? 1 : 0;
+        animate opacity { duration: 700ms; }
+        background: @radial-gradient(circle, Ui.enter-tint.with-alpha(0.34) 0%, Ui.enter-tint.with-alpha(0.10) 38%, Ui.enter-tint.with-alpha(0) 68%);
+    }
+    face := Rectangle {
+        width: root.moved ? 188px : 112px;
+        height: self.width;
+        x: root.moved ? (parent.width - self.width) / 2 : Ui.enter-x;
+        y: root.moved ? parent.height * 0.42 - self.height / 2 : Ui.enter-y;
+        border-radius: self.width * 0.29;
+        clip: true;
+        background: Ui.enter-tint;
+        drop-shadow-blur: 44px;
+        drop-shadow-color: Ui.enter-tint.with-alpha(0.45);
+        animate x, y, width { duration: root.moved ? 560ms : 0ms; easing: cubic-bezier(0.25, 1.15, 0.35, 1); }
+        if !Ui.enter-has-image: Text { text: Ui.enter-initial; font-family: Theme.display; font-size: face.width * 0.4; font-weight: 700; color: Theme.ink; horizontal-alignment: center; vertical-alignment: center; }
+        if Ui.enter-has-image: Image { source: Ui.enter-image; width: 100%; height: 100%; image-fit: cover; }
+    }
+    Text {
+        y: parent.height * 0.42 + 120px + (root.moved ? 0px : 18px);
+        width: 100%;
+        text: Ui.enter-name;
+        font-family: Theme.display;
+        font-size: 28px;
+        font-weight: 700;
+        color: Theme.text;
+        horizontal-alignment: center;
+        opacity: root.moved ? 1 : 0;
+        animate y { duration: 460ms; easing: ease-out; }
+        animate opacity { duration: 460ms; }
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height * 0.42 + 182px;
+        width: 210px;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff1c;
+        opacity: root.moved ? 1 : 0;
+        animate opacity { duration: 500ms; }
+        Rectangle {
+            x: 0;
+            width: parent.width * Ui.enter-progress;
+            border-radius: 3px;
+            background: @linear-gradient(90deg, Theme.peri 0%, Theme.amber 100%);
+            animate width { duration: 650ms; easing: cubic-bezier(0.3, 0.6, 0.3, 1); }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    background: Theme.ink;
+    default-font-family: "Manrope";
+    preferred-width: 412px;
+    preferred-height: 892px;
+    title: "Bostream";
+
+    property <length> top: self.safe-area-insets.top;
+    property <length> bottom: self.safe-area-insets.bottom;
+    property <length> keyboard: self.virtual-keyboard-size.height;
+    property <bool> typing: keyboard > 1px;
+    property <length> under: typing ? keyboard : bottom;
+    // La barre flotte au-dessus des gestes du téléphone, jamais collée au bord.
+    property <length> lift: max(bottom, 16px) + 18px;
+    // Ce que les pages doivent laisser libre tout en bas.
+    property <length> bar: typing ? 0px : lift + 70px + 6px;
+
+    property <length> screen-bar: Ui.screen == "main" ? bar : 0px;
+
+    // Caché sous l'animation d'ouverture.
+    Rectangle {
+        visible: !Ui.covered;
+
+        if Ui.screen == "boot": BootScreen { }
+        if Ui.screen == "login": LoginScreen { top: root.top; bottom: root.under; }
+        if Ui.screen == "profiles": ProfilesScreen { top: root.top; bottom: root.bottom; }
+
+        // L'accueil reste en place sous une fiche : au retour, on est où on était.
+        if Ui.screen == "main" || Ui.screen == "hub" || Ui.screen == "title": Rectangle {
+            body := Rectangle {
+                y: 0;
+                height: parent.height - (root.typing ? root.keyboard : 0px);
+                clip: true;
+                Pane { index: 0; HomeScreen { top: root.top; bottom: root.bar; } }
+                Pane { index: 1; SearchScreen { top: root.top; bottom: root.bar; } }
+                Pane { index: 2; PartyScreen { top: root.top; bottom: root.bar; } }
+                Pane { index: 3; TvScreen { top: root.top; bottom: root.bar; } }
+                Pane { index: 4; AccountScreen { top: root.top; bottom: root.bar; } }
+            }
+            if !root.typing: Rectangle {
+                y: parent.height - self.height;
+                height: root.bar + 24px;
+                background: @linear-gradient(180deg, #0b0c1400 0%, #0b0c14d0 45%, #0b0c14 100%);
+                Dock {
+                    x: 12px;
+                    y: parent.height - root.lift - self.height;
+                    width: parent.width - 24px;
+                }
+            }
+        }
+
+        if Ui.screen == "main" && Ui.tab == 4: PrefSheet { bottom: root.bottom; }
+
+        // Plateforme ou saga : par-dessus les onglets, et sous la fiche qu'on ouvre depuis elle.
+        if Ui.hub != "" && (Ui.screen == "hub" || Ui.screen == "title"): Enter {
+            HubScreen {
+                height: parent.height;
+                top: root.top;
+                bottom: root.bottom;
+            }
+        }
+
+        if Ui.screen == "title": Enter {
+            from: 64px;
+            TitleScreen {
+                height: parent.height - (root.typing ? root.keyboard : 0px);
+                y: 0;
+                top: root.top;
+                bottom: root.bottom;
+            }
+        }
+
+        if Ui.editor != "" && Ui.screen == "main": Enter {
+            from: 80px;
+            EditorScreen {
+                height: parent.height - (root.typing ? root.keyboard : 0px);
+                y: 0;
+                top: root.top;
+                bottom: root.typing ? 0px : root.bottom;
+            }
+        }
+
+        Entering { }
+
+        if Ui.downloads-open: Enter {
+            from: 60px;
+            DownloadsScreen { height: parent.height; top: root.top; bottom: root.bottom; }
+        }
+        KeepSheet { bottom: root.bottom; }
+
+        if Ui.toast != "": Enter {
+            x: 16px;
+            width: parent.width - 32px;
+            height: note.preferred-height + 24px;
+            y: parent.height - max(root.under, root.screen-bar) - self.height - 12px;
+            from: 18px;
+            Rectangle {
+                border-radius: 16px;
+                background: #f4f0e8f5;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000080;
+                note := Text {
+                    x: 16px;
+                    width: parent.width - 32px;
+                    height: parent.height;
+                    text: Ui.toast;
+                    color: Theme.ink;
+                    font-size: 13px;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    // Au lancement seulement : le logo s'anime par-dessus pendant que l'appli se prépare.
+    if Ui.splash: Splash {
+        reveal => { Ui.covered = false; }
+        done => { Ui.covered = false; Ui.splash = false; }
+    }
+}

@@ -1,0 +1,348 @@
+import { Card } from "widgets.slint";
+
+export struct Face { id: string, name: string, initial: string, image: image, has-image: bool, locked: bool, kid: bool, tint: color }
+export struct Row { id: string, title: string, cards: [Card], ranked: bool, wide: bool, caption: bool }
+export struct Hero { key: string, title: string, overview: string, meta: string, image: image, has-image: bool, logo: image, has-logo: bool, in-list: bool, playable: bool }
+export struct Tile { id: int, name: string, tint: color, art: image, has-art: bool }
+export struct Season { n: int, name: string }
+export struct Episode { kept: int, n: int, title: string, overview: string, meta: string, image: image, has-image: bool, available: bool, progress: float, current: bool }
+export struct Person { name: string, role: string, image: image, has-image: bool }
+export struct Fact { label: string, value: string }
+export struct Video { key: string, name: string, kind: string, image: image, has-image: bool }
+export struct AvatarChoice { path: string, image: image, has-image: bool, chosen: bool }
+export struct Orb { name: string, image: image, has-image: bool }
+export struct Version { token: string, name: string, detail: string, badge: string, safe: bool }
+export struct Member { cid: string, name: string, image: image, has-image: bool, host: bool, ready: bool, me: bool }
+export struct Message { from: string, text: string, mine: bool }
+export struct Channel { id: string, num: int, name: string, logo: image, has-logo: bool, now: string, next: string, time: string, progress: float, live: bool }
+export struct OfflineItem { id: string, title: string, sub: string, status: string, progress: float, ready: bool, paused: bool, failed: bool, image: image, has-image: bool }
+export struct KeepOption { q: string, label: string, detail: string, size: string, fits: bool, best: bool }
+export struct Download { name: string, detail: string, progress: float }
+export struct Show { id: string, channel: string, title: string, time: string, image: image, has-image: bool, logo: image, has-logo: bool, progress: float, live: bool }
+export struct Feature { id: string, num: int, name: string, logo: image, has-logo: bool, image: image, has-image: bool, title: string, time: string, text: string, progress: float, live: bool }
+export struct Prog { time: string, title: string, sub: string, text: string, now: bool, progress: float }
+export struct Stat { value: string, label: string }
+export struct Brand { slug: string, name: string, logo: image, has-logo: bool }
+export struct SagaTile { key: string, name: string, art: image, has-art: bool }
+export struct HubFilm { key: string, title: string, meta: string, image: image, has-image: bool, done: bool, progress: float }
+
+export struct TitlePage {
+    key: string,
+    kind: string,
+    title: string,
+    overview: string,
+    meta: string,
+    genres: string,
+    tagline: string,
+    backdrop: image,
+    has-backdrop: bool,
+    poster: image,
+    has-poster: bool,
+    in-list: bool,
+    liked: bool,
+    available: bool,
+    can-download: bool,
+    kept: int,
+    // Série seulement : les nouveaux épisodes se téléchargent tout seuls.
+    can-follow: bool,
+    followed: bool,
+    action: string,
+    progress: float,
+    waiting: string,
+    waiting-progress: float,
+    quality: string,
+    loading: bool,
+    // La fiche n'a pas pu s'ouvrir : on propose de recommencer, sans les boutons du titre.
+    failed: bool,
+    retry: bool,
+}
+
+export global Ui {
+    // Où l'on est.
+    in-out property <string> screen: "boot";
+    in-out property <int> tab: 0;
+    in-out property <string> toast: "";
+    in-out property <string> boot-text: "";
+    in-out property <bool> offline: false;
+
+    // Connexion
+    in-out property <string> server;
+    in-out property <string> email;
+    in-out property <string> password;
+    in-out property <string> login-error;
+    in-out property <bool> login-busy;
+
+    // Profils
+    in-out property <[Face]> faces;
+    in-out property <string> pin-for;
+    in-out property <string> pin-name;
+    in-out property <int> pin-count;
+    in-out property <string> pin-error;
+
+    // Le profil qu'on est en train d'ouvrir : son visage part d'où on l'a touché.
+    in-out property <bool> entering;
+    in-out property <string> enter-name;
+    in-out property <string> enter-initial;
+    in-out property <image> enter-image;
+    in-out property <bool> enter-has-image;
+    in-out property <color> enter-tint: #8c99ff;
+    in-out property <length> enter-x;
+    in-out property <length> enter-y;
+    in-out property <float> enter-progress;
+
+    // Moi
+    in-out property <string> me-name;
+    in-out property <image> me-image;
+    in-out property <bool> me-has-image;
+    in-out property <bool> me-kid;
+    in-out property <color> me-tint: #8c99ff;
+
+    // Accueil
+    // La grande affiche défile : plusieurs titres, tirés au hasard à chaque ouverture.
+    in-out property <[Hero]> heroes;
+    in-out property <int> hero-index;
+    in-out property <[Row]> rows;
+    in-out property <bool> home-loading: true;
+    in-out property <string> home-error;
+    // Tout, Films, Séries, Anime ; puis les bulles de genres des films et des séries.
+    // L'éditeur de profil : "" fermé, "me" le sien, "new" un nouveau.
+    in-out property <string> editor;
+    in-out property <string> edit-name;
+    in-out property <string> edit-initial: "?";
+    in-out property <bool> edit-kid;
+    in-out property <bool> edit-can-lock;
+    in-out property <bool> edit-locked;
+    in-out property <string> edit-pin;
+    in-out property <bool> edit-unlock;
+    in-out property <image> edit-image;
+    in-out property <bool> edit-has-image;
+    in-out property <color> edit-tint: #8c99ff;
+    in-out property <bool> edit-busy;
+    in-out property <[string]> avatar-groups;
+    in-out property <int> avatar-group;
+    in-out property <[string]> avatar-subs;
+    in-out property <int> avatar-sub;
+    in-out property <[AvatarChoice]> avatar-choices;
+    in-out property <bool> avatar-more;
+    callback edit-profile(string);
+    callback edit-name-changed();
+    callback pick-avatar-group(int);
+    callback pick-avatar-sub(int);
+    callback pick-avatar(int);
+    callback more-avatars();
+    callback editor-save();
+
+    // L'animation d'ouverture : une seule fois par lancement.
+    in-out property <bool> splash: true;
+    in-out property <bool> covered: true;
+    in-out property <int> home-nonce;
+    in-out property <[Orb]> orbs;
+    in-out property <int> orb: 0;
+    in-out property <int> sort: 0;
+    in-out property <string> grid-title;
+    in-out property <[Card]> grid;
+    in-out property <bool> grid-busy;
+    callback pick-orb(int);
+    callback pick-sort(int);
+    callback grid-more();
+
+    // Explorer
+    in-out property <string> query;
+    in-out property <int> kind: 0;
+    in-out property <int> genre: -1;
+    in-out property <[Tile]> genres;
+    in-out property <[Card]> results;
+    in-out property <string> results-title;
+    in-out property <bool> searching;
+    // Dans un genre : les pastilles des autres genres, le tri, et le retour en haut à chaque changement.
+    in-out property <[string]> genre-chips;
+    in-out property <int> genre-chip;
+    in-out property <int> search-sort;
+    in-out property <int> search-nonce;
+
+    // Fiche
+    in-out property <TitlePage> page;
+    in-out property <int> page-nonce;
+    in-out property <image> page-logo;
+    in-out property <bool> page-has-logo;
+    // 4K, Dolby Vision, Atmos… : ce qu'offrent les fichiers qu'on a.
+    in-out property <[string]> page-badges;
+    in-out property <string> page-resume;
+    in-out property <string> page-people;
+    in-out property <[string]> page-tabs;
+    in-out property <int> page-tab;
+    in-out property <[Fact]> page-facts;
+    in-out property <[Video]> page-videos;
+    in-out property <string> page-saga;
+    in-out property <string> page-saga-key;
+    in-out property <image> page-saga-art;
+    in-out property <bool> page-saga-has-art;
+    in-out property <[string]> season-names;
+    in-out property <int> season-index;
+    in-out property <[Season]> seasons;
+    in-out property <int> season;
+    in-out property <[Episode]> episodes;
+    in-out property <[Person]> cast;
+    in-out property <[Card]> similar;
+    in-out property <[Version]> versions;
+    // Moi
+    in-out property <[Stat]> me-stats;
+    in-out property <[Card]> follows;
+
+    // Plateformes et sagas
+    in-out property <[Brand]> brands;
+    in-out property <[SagaTile]> saga-tiles;
+    in-out property <string> hub;
+    in-out property <int> hub-nonce;
+    in-out property <length> hub-scroll;
+    in-out property <string> hub-title;
+    in-out property <string> hub-sub;
+    in-out property <string> hub-overview;
+    in-out property <image> hub-art;
+    in-out property <bool> hub-has-art;
+    in-out property <image> hub-logo;
+    in-out property <bool> hub-has-logo;
+    in-out property <[Row]> hub-rows;
+    in-out property <[HubFilm]> hub-films;
+    in-out property <string> hub-action;
+    in-out property <string> hub-action-key;
+    in-out property <bool> hub-loading;
+    in-out property <string> hub-error;
+    callback open-brand(string);
+    callback open-sagas();
+    callback hub-scrolled(length);
+    callback hub-retry();
+
+    in-out property <bool> versions-open;
+    in-out property <string> versions-note;
+    in-out property <string> versions-title;
+
+    // Watch Party
+    in-out property <string> party-code;
+    in-out property <string> party-input;
+    in-out property <string> party-title;
+    in-out property <string> party-sub;
+    in-out property <image> party-backdrop;
+    in-out property <bool> party-has-backdrop;
+    in-out property <[Member]> members;
+    in-out property <[Message]> chat;
+    in-out property <bool> party-host;
+    in-out property <bool> party-ready;
+    in-out property <bool> party-host-only;
+    in-out property <bool> party-live;
+    in-out property <string> party-error;
+    in-out property <[Card]> party-picks;
+    in-out property <bool> party-busy;
+    in-out property <string> say;
+
+    // Télé
+    in-out property <[string]> tv-cats;
+    in-out property <int> tv-cat: 0;
+    in-out property <int> tv-mode: 0;
+    in-out property <int> tv-nonce;
+    in-out property <Feature> tv-feature;
+    in-out property <[Show]> tv-shows;
+    // « Ce soir », ou « Demain soir » passé 22 h 30.
+    in-out property <string> tv-soir: "Ce soir";
+    in-out property <string> tv-sheet;
+    in-out property <string> tv-sheet-name;
+    in-out property <[Prog]> tv-guide;
+    in-out property <[Channel]> channels;
+    in-out property <bool> tv-loading: true;
+    in-out property <string> tv-error;
+
+    // Mon compte
+    in-out property <string> pref-sheet;
+    in-out property <string> offline-summary: "Rien pour l'instant";
+    in-out property <bool> downloads-open;
+    in-out property <[OfflineItem]> offline-items;
+    in-out property <int> offline-count;
+    in-out property <string> offline-space;
+    in-out property <bool> keep-open;
+    in-out property <string> keep-title;
+    in-out property <bool> keep-loading;
+    in-out property <string> keep-error;
+    in-out property <string> keep-free;
+    in-out property <[KeepOption]> keep-options;
+    callback open-downloads();
+    callback keep();
+    callback keep-episode(int);
+    callback keep-season();
+    callback keep-choose(string);
+    callback offline-play(string);
+    callback offline-remove(string);
+    in-out property <string> pref-audio: "fre";
+    in-out property <string> pref-sub: "";
+    in-out property <string> pref-quality: "auto";
+    in-out property <bool> pref-next: true;
+    in-out property <[Card]> my-list;
+    in-out property <[Download]> downloads;
+    in-out property <string> version;
+    in-out property <string> update-note;
+    in-out property <bool> update-ready;
+    in-out property <bool> update-busy;
+
+    callback login();
+    callback open-site(string);
+    callback pick-profile(string);
+    callback pin-key(string);
+    callback pin-cancel();
+    callback switch-profile();
+    callback logout();
+    callback retry();
+
+    callback go-tab(int);
+    callback open(string);
+    callback back();
+    callback home-scrolled(length, length);
+    callback row-slid(int, length);
+    callback hero-play();
+    callback hero-list();
+    callback avatar-touched(string, length, length);
+
+    callback search-edited(string);
+    callback pick-kind(int);
+    callback pick-genre(int);
+    callback search-more();
+    callback pick-genre-chip(int);
+    callback pick-search-sort(int);
+
+    callback play();
+    callback play-episode(int);
+    callback toggle-list();
+    callback toggle-like();
+    callback toggle-follow();
+    callback watch-together();
+    callback pick-season(int);
+    callback pick-season-at(int);
+    callback pick-tab(int);
+    callback play-video(string);
+    callback ask-download();
+    callback download-episode(int);
+    callback download-season();
+    callback pick-version(string);
+    callback close-versions();
+
+    callback party-join();
+    callback party-start();
+    callback party-toggle-ready();
+    callback party-leave();
+    callback party-send();
+    callback party-share();
+    callback party-react(string);
+    callback party-lock(bool);
+    callback party-watch();
+    callback party-pick(string);
+
+    callback tv-open();
+    callback tv-play(string);
+    callback tv-pick-cat(int);
+    callback tv-pick-mode(int);
+    callback tv-pick(string);
+    callback tv-show(string);
+    callback tv-guide-open(string);
+    callback tv-guide-close();
+
+    callback set-pref(string, string);
+    callback update();
+}

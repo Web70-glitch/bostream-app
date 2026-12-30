@@ -1,0 +1,49 @@
+[package]
+name = "bostream"
+version = "2.0.0"
+edition = "2024"
+
+[lib]
+name = "bostream"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+sha2 = "0.10"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-android-activity-06"] }
+jni = "0.21"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-18", "renderer-software", "image-default-formats"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies.i-slint-core]
+version = "=1.19.1"
+features = ["svg", "image-decoders", "std"]
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+# Copie locale de Slint 1.19.1 avec une seule correction (items/flickable.rs, « BOSTREAM ») :
+# glisser une rangée de côté ne doit pas être pris par la page qui défile.
+[patch.crates-io]
+i-slint-core = { path = "vendor/i-slint-core" }
+
+# Essais sur le téléphone virtuel : compile vite.
+[profile.emu]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "abort"
+strip = true

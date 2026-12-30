@@ -1,0 +1,242 @@
+// Ouverture : logo, connexion, choix du profil et de son code.
+import { Theme } from "theme.slint";
+import { Ui, Face } from "state.slint";
+import { Button, Field, Press, Icon, Spinner } from "widgets.slint";
+import { Emblem } from "splash.slint";
+
+// Deux halos (ambre et pervenche) derrière les écrans d'entrée.
+component Glow inherits Rectangle {
+    background: Theme.ink;
+    Rectangle {
+        x: -parent.width * 0.55;
+        y: -parent.width * 0.5;
+        width: parent.width * 1.4;
+        height: self.width;
+        background: @radial-gradient(circle, #8c99ff30 0%, #8c99ff10 40%, #8c99ff00 70%);
+    }
+    Rectangle {
+        x: parent.width * 0.2;
+        y: parent.height - self.height * 0.62;
+        width: parent.width * 1.3;
+        height: self.width;
+        background: @radial-gradient(circle, #f5b94226 0%, #f5b9420c 40%, #f5b94200 70%);
+    }
+}
+
+export component BootScreen inherits Glow {
+    // Le logo exactement là où l'animation d'ouverture le laisse.
+    emblem := Emblem {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    VerticalLayout {
+        y: emblem.y + emblem.height + 34px;
+        height: self.preferred-height;
+        spacing: 14px;
+        if Ui.offline: VerticalLayout {
+            padding-left: 40px;
+            padding-right: 40px;
+            spacing: 14px;
+            Text { text: Ui.boot-text; color: Theme.muted; font-size: 14px; horizontal-alignment: center; wrap: word-wrap; }
+            Button { text: "Réessayer"; clicked => { Ui.retry(); } }
+            if Ui.offline-count > 0: Button { text: "Regarder mes téléchargements"; kind: "glass"; icon: @image-url("../assets/icons/download.svg"); has-icon: true; clicked => { Ui.open-downloads(); } }
+            Button { text: "Changer d'adresse"; kind: "quiet"; clicked => { Ui.logout(); } }
+        }
+        if !Ui.offline: HorizontalLayout { alignment: center; Spinner { } }
+    }
+}
+
+export component LoginScreen inherits Glow {
+    in property <length> top;
+    in property <length> bottom;
+    property <bool> advanced;
+    init => { root.advanced = Ui.server == ""; }
+    scroll := Flickable {
+        y: root.top;
+        height: parent.height - root.top - root.bottom;
+        content-height: max(self.height, column.preferred-height);
+        column := VerticalLayout {
+            alignment: center;
+            padding: 28px;
+            spacing: 14px;
+            HorizontalLayout { alignment: center; Emblem { width: 180px; } }
+            Text { text: "Le cinéma à la maison"; color: Theme.muted; font-size: 14px; horizontal-alignment: center; }
+            Rectangle { height: 12px; }
+            Field {
+                text <=> Ui.email;
+                placeholder: "Adresse e-mail";
+                literal: true;
+                icon: @image-url("../assets/icons/user.svg");
+                has-icon: true;
+                accepted => { pass.focus-me(); }
+            }
+            pass := Field {
+                text <=> Ui.password;
+                placeholder: "Mot de passe";
+                password: true;
+                icon: @image-url("../assets/icons/password.svg");
+                has-icon: true;
+                accepted => { Ui.login(); }
+            }
+            if Ui.login-error != "": Text { text: Ui.login-error; color: Theme.danger; font-size: 13px; wrap: word-wrap; horizontal-alignment: center; }
+            Button { text: "Se connecter"; busy: Ui.login-busy; clicked => { Ui.login(); } }
+            Button { text: "Mot de passe oublié ou pas de compte ?"; kind: "quiet"; clicked => { Ui.open-site("/"); } }
+            Press {
+                height: 34px;
+                clicked => { root.advanced = !root.advanced; }
+                Text { text: "Adresse du serveur"; color: Theme.faint; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            if root.advanced: Field {
+                text <=> Ui.server;
+                placeholder: "https://…";
+                literal: true;
+                icon: @image-url("../assets/icons/globe.svg");
+                has-icon: true;
+                input-type: InputType.text;
+                accepted => { Ui.login(); }
+            }
+        }
+    }
+}
+
+// Le visage et son nom : tout se touche.
+component Avatar inherits Press {
+    in property <Face> face;
+    in property <int> order;
+    width: 132px;
+    height: 168px;
+    squeeze: 0.9;
+    // Les visages arrivent l'un après l'autre.
+    property <bool> on;
+    Timer { interval: 70ms + root.order * 85ms; running: !root.on; triggered => { root.on = true; } }
+    opacity: root.on ? 1 : 0;
+    animate opacity { duration: 260ms; }
+    Rectangle {
+        x: 6px;
+        y: root.on ? 0px : 34px;
+        width: 120px;
+        height: 120px;
+        border-radius: 36px;
+        border-width: 2px;
+        border-color: root.face.tint.with-alpha(0.55);
+        drop-shadow-blur: 26px;
+        drop-shadow-offset-y: 8px;
+        drop-shadow-color: root.face.tint.with-alpha(0.32);
+        animate y { duration: 520ms; easing: cubic-bezier(0.34, 1.5, 0.5, 1); }
+    }
+    frame := Rectangle {
+        x: 12px;
+        y: root.on ? 6px : 40px;
+        width: 108px;
+        height: 108px;
+        border-radius: 31px;
+        clip: true;
+        animate y { duration: 520ms; easing: cubic-bezier(0.34, 1.5, 0.5, 1); }
+        background: root.face.tint;
+        if !root.face.has-image: Text { text: root.face.initial; font-family: Theme.display; font-size: 42px; font-weight: 700; color: Theme.ink; horizontal-alignment: center; vertical-alignment: center; }
+        if root.face.has-image: Image { source: root.face.image; width: 100%; height: 100%; image-fit: cover; }
+    }
+    if root.face.locked: Rectangle {
+        x: 94px;
+        y: 88px;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: Theme.ink;
+        Icon { source: @image-url("../assets/icons/lock.svg"); tint: Theme.amber; width: 15px; height: 15px; x: 6.5px; y: 6.5px; }
+    }
+    Text { y: 132px; width: 100%; text: root.face.name; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: center; overflow: elide; }
+    if root.face.kid: Text { y: 152px; width: 100%; text: "Enfant"; color: Theme.peri; font-size: 11px; font-weight: 700; horizontal-alignment: center; }
+}
+
+component Key inherits Press {
+    in property <string> digit;
+    width: 74px;
+    height: 74px;
+    border-radius: 37px;
+    background: self.down ? #ffffff30 : #ffffff12;
+    squeeze: 0.9;
+    Text { text: root.digit; font-size: 27px; font-weight: 600; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+export component ProfilesScreen inherits Glow {
+    in property <length> top;
+    in property <length> bottom;
+    property <int> per-row: 2;
+
+    if Ui.pin-for == "": VerticalLayout {
+        padding-top: root.top + 20px;
+        padding-bottom: root.bottom + 20px;
+        alignment: center;
+        spacing: 30px;
+        HorizontalLayout { alignment: center; Image { width: 130px; height: 30px; source: @image-url("../assets/brand/mot.svg"); } }
+        Text { text: "Qui regarde ?"; font-family: Theme.display; font-size: 32px; font-weight: 600; color: Theme.text; horizontal-alignment: center; }
+        // Deux visages par ligne.
+        for row in (Ui.faces.length + 1) / 2: HorizontalLayout {
+            alignment: center;
+            spacing: 18px;
+            if Ui.faces.length > row * 2: Avatar {
+                face: Ui.faces[row * 2];
+                order: row * 2;
+                clicked => {
+                    Ui.avatar-touched(self.face.id, self.absolute-position.x + 12px, self.absolute-position.y + 6px);
+                    Ui.pick-profile(self.face.id);
+                }
+            }
+            if Ui.faces.length > row * 2 + 1: Avatar {
+                face: Ui.faces[row * 2 + 1];
+                order: row * 2 + 1;
+                clicked => {
+                    Ui.avatar-touched(self.face.id, self.absolute-position.x + 12px, self.absolute-position.y + 6px);
+                    Ui.pick-profile(self.face.id);
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Button { text: "Se déconnecter"; kind: "quiet"; horizontal-stretch: 0; clicked => { Ui.logout(); } }
+        }
+    }
+
+    if Ui.pin-for != "": VerticalLayout {
+        padding-top: root.top + 20px;
+        padding-bottom: root.bottom + 20px;
+        alignment: center;
+        spacing: 22px;
+        Text { text: "Code de " + Ui.pin-name; font-family: Theme.display; font-size: 25px; color: Theme.text; horizontal-alignment: center; }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 16px;
+            for i in 4: Rectangle {
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: i < Ui.pin-count ? Theme.amber : #ffffff1f;
+                animate background { duration: 120ms; }
+            }
+        }
+        Text { text: Ui.pin-error == "" ? " " : Ui.pin-error; color: Theme.danger; font-size: 13px; horizontal-alignment: center; }
+        for line in [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]]: HorizontalLayout {
+            alignment: center;
+            spacing: 18px;
+            for d in line: Key { digit: d; clicked => { Ui.pin-key(d); } }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 18px;
+            Press {
+                width: 74px;
+                height: 74px;
+                clicked => { Ui.pin-cancel(); }
+                Text { text: "Retour"; color: Theme.muted; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Key { digit: "0"; clicked => { Ui.pin-key("0"); } }
+            Press {
+                width: 74px;
+                height: 74px;
+                clicked => { Ui.pin-key("<"); }
+                Text { text: "Effacer"; color: Theme.muted; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}

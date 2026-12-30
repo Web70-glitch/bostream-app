@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Bostream" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fond</item>
+        <item name="android:colorBackground">@color/fond</item>
+        <item name="android:statusBarColor">@color/fond</item>
+        <item name="android:navigationBarColor">@color/fond</item>
+        <item name="android:colorAccent">@color/ambre</item>
+        <item name="android:colorPrimary">@color/fond</item>
+    </style>
+    <style name="Theme.Bostream.Player" parent="Theme.Bostream">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
+    </style>
+    <style name="Dialogue" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">@color/ambre</item>
+    </style>
+</resources>

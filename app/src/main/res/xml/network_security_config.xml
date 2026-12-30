@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Ton serveur est souvent une machine de chez toi, jointe en http par son adresse locale : Android ne sait pas
+         l'autoriser par plage d'adresses. Depuis Internet, utilise https. -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

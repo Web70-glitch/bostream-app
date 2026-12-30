@@ -1,0 +1,176 @@
+// Hors ligne : la liste de ce qui est sur le téléphone, et la feuille « garder ».
+
+import { Theme } from "theme.slint";
+import { Ui, OfflineItem } from "state.slint";
+import { Icon, Press, Button, Spinner } from "widgets.slint";
+
+component Line inherits Rectangle {
+    in property <OfflineItem> item;
+    property <bool> sure;
+    height: 128px;
+    border-radius: 20px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: #ffffff0f;
+    Timer { interval: 2600ms; running: root.sure; triggered => { root.sure = false; } }
+    Press {
+        squeeze: 0.97;
+        clicked => { Ui.offline-play(root.item.id); }
+        poster := Rectangle {
+            x: 10px;
+            y: 10px;
+            width: 72px;
+            height: 108px;
+            border-radius: 13px;
+            clip: true;
+            background: Theme.card2;
+            if root.item.has-image: Image { source: root.item.image; width: 100%; height: 100%; image-fit: cover; }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: 36px;
+                height: 36px;
+                border-radius: 18px;
+                background: root.item.ready ? #f5b942 : #0b0c14d0;
+                Icon {
+                    x: 9px;
+                    y: 9px;
+                    source: root.item.ready || root.item.paused ? @image-url("../assets/icons/play.svg") : @image-url("../assets/icons/pause.svg");
+                    tint: root.item.ready ? Theme.on-amber : Theme.text;
+                }
+            }
+        }
+        VerticalLayout {
+            x: 96px;
+            y: 0;
+            width: parent.width - 96px - 52px;
+            height: parent.height;
+            alignment: center;
+            spacing: 5px;
+            Text { text: root.item.title; font-size: 15px; font-weight: 800; color: Theme.text; overflow: elide; }
+            if root.item.sub != "": Text { text: root.item.sub; font-size: 12px; color: Theme.muted; overflow: elide; }
+            Text { text: root.item.status; font-size: 11px; font-weight: 700; color: root.item.failed ? Theme.danger : root.item.ready ? Theme.faint : Theme.peri; wrap: word-wrap; }
+            if root.item.progress > 0.001 || !root.item.ready: Rectangle {
+                height: 5px;
+                border-radius: 3px;
+                background: #ffffff1c;
+                Rectangle { x: 0; width: parent.width * min(1, root.item.progress); border-radius: 3px; background: root.item.ready ? Theme.amber : Theme.peri; animate width { duration: 500ms; } }
+            }
+        }
+    }
+    // Supprimer demande un second toucher.
+    Press {
+        x: parent.width - self.width - 8px;
+        y: (parent.height - self.height) / 2;
+        width: 44px;
+        height: 44px;
+        squeeze: 0.85;
+        clicked => {
+            if (root.sure) { Ui.offline-remove(root.item.id); }
+            else { root.sure = true; }
+        }
+        Rectangle {
+            border-radius: 15px;
+            background: root.sure ? #ff8577 : #ffffff0d;
+            animate background { duration: 160ms; }
+            Icon { x: 12px; y: 12px; source: @image-url("../assets/icons/trash.svg"); tint: root.sure ? Theme.ink : Theme.muted; }
+        }
+    }
+}
+
+export component DownloadsScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    TouchArea { }
+    Flickable {
+        y: root.top + 68px;
+        height: parent.height - self.y;
+        content-height: max(self.height, rows.preferred-height);
+        rows := VerticalLayout {
+            alignment: start;
+            padding-left: Theme.gap;
+            padding-right: Theme.gap;
+            padding-bottom: root.bottom + 24px;
+            spacing: 12px;
+            for item in Ui.offline-items: Line { item: item; }
+            if Ui.offline-items.length == 0: VerticalLayout {
+                padding-top: 90px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 96px;
+                        height: 96px;
+                        border-radius: 34px;
+                        background: #f5b9421f;
+                        Icon { x: 28px; y: 28px; width: 40px; height: 40px; source: @image-url("../assets/icons/download.svg"); tint: Theme.amber; }
+                    }
+                }
+                Text { text: "Rien sur le téléphone"; font-family: Theme.display; font-size: 22px; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+                Text { text: "Sur la fiche d'un film ou d'un épisode prêt à regarder, touche « Hors ligne » : tu pourras le lancer dans le train ou en avion."; font-size: 13px; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+            }
+            if Ui.offline-items.length > 0: Text { text: Ui.offline-space; font-size: 12px; color: Theme.faint; horizontal-alignment: center; }
+        }
+    }
+    Press {
+        x: 12px;
+        y: root.top + 12px;
+        width: 44px;
+        height: 44px;
+        clicked => { Ui.downloads-open = false; }
+        Rectangle {
+            border-radius: 22px;
+            background: #ffffff14;
+            border-width: 1px;
+            border-color: #ffffff24;
+            Icon { x: 12px; y: 12px; source: @image-url("../assets/icons/left.svg"); tint: Theme.text; }
+        }
+    }
+    Text { x: 68px; y: root.top + 12px; height: 44px; text: "Sur ce téléphone"; font-family: Theme.display; font-size: 23px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+}
+
+export component KeepSheet inherits Rectangle {
+    in property <length> bottom;
+    property <float> open: Ui.keep-open ? 1 : 0;
+    animate open { duration: 320ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    visible: root.open > 0.01;
+    background: #05060a.with-alpha(0.74 * root.open);
+    TouchArea { clicked => { Ui.keep-open = false; } }
+    Rectangle {
+        height: list.preferred-height;
+        y: parent.height - self.height * root.open;
+        background: Theme.ink2;
+        border-top-left-radius: 28px;
+        border-top-right-radius: 28px;
+        TouchArea { }
+        list := VerticalLayout {
+            padding: 16px;
+            padding-bottom: root.bottom + 20px;
+            spacing: 8px;
+            Text { text: "Garder sur le téléphone"; font-family: Theme.display; font-size: 21px; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+            Text { text: Ui.keep-title; font-size: 13px; color: Theme.muted; horizontal-alignment: center; overflow: elide; }
+            if Ui.keep-loading: HorizontalLayout { alignment: center; padding: 28px; Spinner { } }
+            if Ui.keep-error != "": Text { text: Ui.keep-error; font-size: 13px; color: Theme.danger; wrap: word-wrap; horizontal-alignment: center; }
+            for o in Ui.keep-options: Press {
+                height: 66px;
+                squeeze: 0.97;
+                enabled: o.fits;
+                opacity: o.fits ? 1 : 0.42;
+                clicked => { Ui.keep-choose(o.q); }
+                Rectangle {
+                    border-radius: 18px;
+                    background: o.best ? #f5b9421c : #ffffff0b;
+                    border-width: 1px;
+                    border-color: o.best ? #f5b94266 : #ffffff0d;
+                }
+                Text { x: 18px; y: 13px; text: o.label + (o.best ? "  ·  conseillé" : ""); font-size: 15px; font-weight: 800; color: o.best ? Theme.amber : Theme.text; }
+                Text { x: 18px; y: 37px; width: parent.width - 130px; text: o.fits ? o.detail : "Pas assez de place"; font-size: 11px; color: Theme.muted; overflow: elide; }
+                Text { x: parent.width - self.width - 18px; y: 0; height: parent.height; text: o.size; font-size: 12px; font-weight: 800; color: Theme.text; vertical-alignment: center; }
+            }
+            if !Ui.keep-loading: Text { text: Ui.keep-free; font-size: 11px; color: Theme.faint; horizontal-alignment: center; }
+        }
+    }
+}

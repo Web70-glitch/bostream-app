@@ -1,0 +1,547 @@
+import { Theme, Fx } from "theme.slint";
+
+export struct Card {
+    key: string,
+    title: string,
+    sub: string,
+    badge: string,
+    image: image,
+    has-image: bool,
+    progress: float,
+}
+
+// La pastille de qualité posée sur une affiche (« 4K · DV »).
+export component CardBadge inherits Rectangle {
+    in property <string> text;
+    height: 19px;
+    width: label.preferred-width + 12px;
+    border-radius: 6px;
+    background: #0b0c14d9;
+    label := Text { text: root.text; font-size: 10px; font-weight: 800; color: Theme.amber; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// Une icône Papicons, teintée à la demande.
+export component Icon inherits Image {
+    in property <color> tint: Theme.text;
+    width: 22px;
+    height: 22px;
+    colorize: tint;
+    image-fit: contain;
+}
+
+// L'enfoncement qui répond au doigt. Dans une liste qui défile, l'appui n'arrive qu'après un court délai :
+// au toucher bref, on rejoue donc l'enfoncement et le rebond, avec un petit coup sec.
+export component Press inherits Rectangle {
+    callback clicked;
+    in property <bool> enabled: true;
+    in property <float> squeeze: 0.94;
+    in property <bool> haptic: true;
+    property <bool> flash;
+    out property <bool> down: (ta.pressed || root.flash) && root.enabled;
+    transform-scale: down ? squeeze : 1;
+    animate transform-scale { duration: 170ms; easing: cubic-bezier(0.34, 1.7, 0.5, 1); }
+    Timer { interval: 110ms; running: root.flash; triggered => { root.flash = false; } }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.flash = true;
+            if root.haptic { Fx.tick(); }
+            root.clicked();
+        }
+    }
+    @children
+}
+
+// Fait entrer ce qu'il contient : un léger glissement et un fondu, une seule fois.
+export component Enter inherits Rectangle {
+    in property <length> from: 36px;
+    in property <duration> wait: 16ms;
+    property <bool> on;
+    Timer { interval: root.wait; running: !root.on; triggered => { root.on = true; } }
+    Rectangle {
+        y: root.on ? 0px : root.from;
+        width: root.width;
+        height: root.height;
+        opacity: root.on ? 1 : 0;
+        animate y { duration: 380ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+        animate opacity { duration: 240ms; easing: ease-out; }
+        @children
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <string> kind: "primary"; // primary | glass | quiet | danger
+    in property <bool> busy: false;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 50px;
+    horizontal-stretch: 1;
+    min-width: row.preferred-width + 30px;
+    opacity: enabled ? 1 : 0.45;
+    press := Press {
+        enabled: root.enabled && !root.busy;
+        width: 100%;
+        height: 100%;
+        border-radius: 16px;
+        background: root.kind == "primary" ? (self.down ? Theme.amber-deep : Theme.amber)
+            : root.kind == "quiet" ? (self.down ? #ffffff14 : transparent)
+            : (self.down ? #ffffff2b : #ffffff17);
+        clicked => { root.clicked(); }
+    }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 9px;
+        padding-left: 14px;
+        padding-right: 14px;
+        transform-scale: press.down ? 0.96 : 1;
+        if root.has-icon && !root.busy: VerticalLayout {
+            alignment: center;
+            Icon {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+                tint: root.kind == "primary" ? Theme.on-amber : root.kind == "danger" ? Theme.danger : Theme.text;
+            }
+        }
+        Text {
+            text: root.busy ? "Un instant…" : root.text;
+            vertical-alignment: center;
+            font-size: 15px;
+            font-weight: 700;
+            color: root.kind == "primary" ? Theme.on-amber : root.kind == "danger" ? Theme.danger : Theme.text;
+        }
+    }
+}
+
+export component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <bool> active: false;
+    in property <color> back: #ffffff17;
+    callback clicked;
+    width: 62px;
+    height: label == "" ? 48px : 68px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 5px;
+        HorizontalLayout {
+            alignment: center;
+            press := Press {
+                width: 46px;
+                height: 46px;
+                border-radius: 23px;
+                background: root.active ? Theme.amber : (self.down ? #ffffff2e : root.back);
+                clicked => { root.clicked(); }
+                Icon { source: root.icon; tint: root.active ? Theme.on-amber : Theme.text; x: 12px; y: 12px; }
+            }
+        }
+        if root.label != "": Text {
+            text: root.label;
+            font-size: 11px;
+            color: Theme.muted;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected: false;
+    callback clicked;
+    height: 38px;
+    min-width: label.preferred-width + 30px;
+    horizontal-stretch: 0;
+    press := Press {
+        border-radius: 19px;
+        background: root.selected ? Theme.text : (self.down ? #ffffff26 : #ffffff12);
+        clicked => { root.clicked(); }
+    }
+    label := Text {
+        text: root.text;
+        font-size: 13px;
+        font-weight: 700;
+        color: root.selected ? Theme.ink : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Des pastilles qu'on fait glisser ; la pastille claire se déplace jusqu'à celle qu'on choisit.
+export component ChipRow inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> current;
+    in property <length> inset: Theme.gap;
+    // Sur une image, les pastilles non choisies ont besoin d'un fond plus sombre.
+    in property <color> base: #ffffff12;
+    callback picked(int);
+    height: 40px;
+    horizontal-stretch: 1;
+    property <length> sel-x;
+    property <length> sel-w;
+    property <bool> placed: false;
+
+    // La pastille choisie reste entièrement visible.
+    function reveal() {
+        if (self.sel-x + strip.content-x < self.inset) {
+            strip.content-x = min(0px, self.inset - self.sel-x);
+        } else if (self.sel-x + self.sel-w + strip.content-x > self.width - self.inset) {
+            strip.content-x = max(self.width - strip.content-width, self.width - self.inset - self.sel-x - self.sel-w);
+        }
+    }
+    changed sel-x => { self.reveal(); }
+    changed width => { self.reveal(); }
+
+    strip := Flickable {
+        content-width: max(self.width, line.preferred-width);
+        Rectangle {
+            x: root.sel-x;
+            y: 0;
+            width: root.sel-w;
+            height: 40px;
+            border-radius: 20px;
+            background: Theme.text;
+            animate x, width { duration: root.placed ? 230ms : 0ms; easing: ease-in-out; }
+        }
+        line := HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            padding-left: root.inset;
+            padding-right: root.inset;
+            for label[i] in root.labels: chip := Rectangle {
+                property <bool> on: i == root.current;
+                width: name.preferred-width + 32px;
+                height: 40px;
+                border-radius: 20px;
+                background: self.on ? transparent : tap.pressed ? #ffffff26 : root.base;
+                function place() {
+                    if (self.on && self.width > 0px) {
+                        root.sel-x = self.x;
+                        root.sel-w = self.width;
+                    }
+                }
+                changed on => { self.place(); }
+                changed x => { self.place(); }
+                changed width => { self.place(); }
+                init => { self.place(); }
+                tap := TouchArea { clicked => { root.placed = true; root.picked(i); } }
+                name := Text {
+                    text: label;
+                    font-size: 13px;
+                    font-weight: 700;
+                    color: chip.on ? Theme.ink : Theme.text;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// Le titre d'une section, avec à droite de quoi en voir plus.
+export component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    in property <string> more: "";
+    callback tapped;
+    padding-left: Theme.gap;
+    padding-right: Theme.gap;
+    spacing: 10px;
+    Text {
+        text: root.text;
+        font-family: Theme.display;
+        font-size: 19px;
+        font-weight: 600;
+        color: Theme.text;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+    if root.more != "": Press {
+        width: hint.preferred-width + 10px;
+        height: 30px;
+        horizontal-stretch: 0;
+        clicked => { root.tapped(); }
+        hint := Text { text: root.more; font-size: 13px; font-weight: 700; color: Theme.amber; vertical-alignment: center; horizontal-alignment: center; }
+    }
+}
+
+// Un champ de saisie maison (le champ standard a un trait sous le texte).
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> password: false;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <InputType> input-type: InputType.text;
+    // Une saisie exacte (e-mail, code, adresse) : ni majuscule d'office, ni correction.
+    in property <bool> literal: false;
+    out property <bool> focused: input.has-focus;
+    callback accepted;
+    callback edited(string);
+    public function focus-me() { input.focus(); }
+    height: 54px;
+    border-radius: 16px;
+    background: input.has-focus ? Theme.card2 : Theme.card;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.peri.with-alpha(0.7) : Theme.line;
+    animate background, border-color { duration: 160ms; }
+    TouchArea { clicked => { input.focus(); } }
+    if root.has-icon: Icon {
+        source: root.icon;
+        tint: Theme.faint;
+        x: 16px;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+    }
+    Rectangle {
+        x: root.has-icon ? 46px : 18px;
+        width: parent.width - self.x - (root.text == "" ? 14px : 46px);
+        clip: true;
+        Text {
+            text: root.placeholder;
+            visible: root.text == "" && input.preedit-empty;
+            color: Theme.faint;
+            font-size: 15px;
+            vertical-alignment: center;
+            height: 100%;
+            width: 100%;
+            overflow: elide;
+        }
+        input := TextInput {
+            property <bool> preedit-empty: true;
+            text <=> root.text;
+            width: 100%;
+            height: 100%;
+            vertical-alignment: center;
+            single-line: true;
+            font-size: 15px;
+            color: Theme.text;
+            selection-background-color: Theme.peri.with-alpha(0.4);
+            selection-foreground-color: Theme.text;
+            input-type: root.password ? InputType.password : root.input-type;
+            input-method-hints: {
+                capitalization: root.literal ? CapitalizationMode.none : CapitalizationMode.sentences,
+                auto-correct: !root.literal,
+                auto-complete: !root.literal,
+            };
+            accepted => { root.accepted(); }
+            edited => { root.edited(self.text); }
+        }
+    }
+    if root.text != "" && !root.password: Press {
+        x: parent.width - 44px;
+        y: (parent.height - self.height) / 2;
+        width: 36px;
+        height: 36px;
+        clicked => { root.text = ""; root.edited(""); }
+        Icon { source: @image-url("../assets/icons/close.svg"); tint: Theme.faint; width: 16px; height: 16px; x: 10px; y: 10px; }
+    }
+}
+
+// Un voile doux qui remonte du bas (ou descend du haut) pour poser du texte sur une image.
+export component Fade inherits Rectangle {
+    in property <color> to: Theme.ink;
+    in property <bool> downward: true;
+    background: downward
+        ? @linear-gradient(180deg, to.with-alpha(0) 0%, to.with-alpha(0.55) 45%, to.with-alpha(0.92) 75%, to 100%)
+        : @linear-gradient(0deg, to.with-alpha(0) 0%, to.with-alpha(0.5) 50%, to.with-alpha(0.85) 100%);
+}
+
+export component Spinner inherits Rectangle {
+    in property <color> tint: Theme.amber;
+    property <float> turn: mod(animation-tick() / 1s, 1);
+    width: 34px;
+    height: 34px;
+    for i in 3: Rectangle {
+        property <float> phase: mod(root.turn + i / 3, 1);
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        x: i * 13px;
+        y: (parent.height - self.height) / 2 - 5px * max(0, sin(self.phase * 360deg));
+        background: i == 1 ? Theme.peri : root.tint;
+        opacity: 0.45 + 0.55 * max(0, sin(self.phase * 360deg));
+    }
+}
+
+// Une affiche : image, ou à défaut le titre sur un dégradé.
+export component Poster inherits Rectangle {
+    in property <Card> card;
+    in property <bool> wide: false;
+    in property <bool> caption: false;
+    callback clicked;
+    width: wide ? 216px : 112px;
+    height: (wide ? 122px : 168px) + (caption ? 40px : 0px);
+    press := Press {
+        height: root.wide ? 122px : 168px;
+        width: 100%;
+        y: 0;
+        clicked => { root.clicked(); }
+        Rectangle {
+            border-radius: 14px;
+            clip: true;
+            background: @linear-gradient(160deg, Theme.card2 0%, Theme.ink2 100%);
+            if !root.card.has-image: Text {
+                text: root.card.title;
+                x: 10px;
+                width: parent.width - 20px;
+                height: 100%;
+                wrap: word-wrap;
+                overflow: elide;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-family: Theme.display;
+                font-size: 14px;
+                color: Theme.muted;
+            }
+            Image {
+                source: root.card.image;
+                width: 100%;
+                height: 100%;
+                image-fit: cover;
+                opacity: root.card.has-image ? 1 : 0;
+                animate opacity { duration: 260ms; easing: ease-out; }
+            }
+            if root.card.badge != "": CardBadge { x: 7px; y: 7px; text: root.card.badge; }
+            if root.card.progress > 0: Rectangle {
+                y: parent.height - 26px;
+                height: 26px;
+                background: @linear-gradient(180deg, #0b0c1400 0%, #0b0c14e6 100%);
+                Rectangle {
+                    x: 9px;
+                    y: parent.height - 9px;
+                    width: parent.width - 18px;
+                    height: 3px;
+                    border-radius: 2px;
+                    background: #ffffff3d;
+                    Rectangle { x: 0; width: parent.width * min(1, root.card.progress); border-radius: 2px; background: Theme.amber; }
+                }
+            }
+        }
+    }
+    if root.caption: VerticalLayout {
+        y: (root.wide ? 122px : 168px) + 6px;
+        height: 34px;
+        spacing: 1px;
+        Text { text: root.card.title; font-size: 12px; font-weight: 700; color: Theme.text; overflow: elide; width: root.width; }
+        Text { text: root.card.sub; font-size: 11px; color: Theme.faint; overflow: elide; width: root.width; }
+    }
+}
+
+// Une rangée qui défile sous le doigt.
+export component Shelf inherits VerticalLayout {
+    in property <string> title;
+    in property <[Card]> cards;
+    in property <bool> wide: false;
+    in property <bool> caption: false;
+    in property <bool> ranked: false;
+    callback picked(string);
+    callback slid(length);
+    spacing: 11px;
+    HorizontalLayout {
+        padding-left: Theme.gap;
+        padding-right: Theme.gap;
+        Text { text: root.title; font-family: Theme.display; font-size: 19px; font-weight: 600; color: Theme.text; overflow: elide; }
+    }
+    strip := Flickable {
+        height: (root.wide ? 122px : 168px) + (root.caption ? 40px : 0px);
+        content-width: max(self.width, line.preferred-width);
+        changed content-x => { root.slid(-self.content-x); }
+        line := HorizontalLayout {
+            alignment: start;
+            padding-left: Theme.gap;
+            padding-right: Theme.gap;
+            spacing: root.ranked ? 6px : 10px;
+            for c[i] in root.cards: HorizontalLayout {
+                spacing: 0;
+                if root.ranked: Text {
+                    text: i + 1;
+                    width: i >= 9 ? 56px : 36px;
+                    font-family: Theme.display;
+                    font-size: 58px;
+                    font-weight: 700;
+                    color: Theme.peri.with-alpha(0.55);
+                    vertical-alignment: bottom;
+                    horizontal-alignment: right;
+                }
+                Poster { card: c; wide: root.wide; caption: root.caption; clicked => { root.picked(c.key); } }
+            }
+        }
+    }
+}
+
+export component Empty inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    in property <image> icon;
+    spacing: 10px;
+    padding: 40px;
+    alignment: center;
+    HorizontalLayout {
+        alignment: center;
+        Rectangle {
+            width: 68px;
+            height: 68px;
+            border-radius: 34px;
+            background: Theme.peri.with-alpha(0.14);
+            Icon { source: root.icon; tint: Theme.peri; width: 30px; height: 30px; x: 19px; y: 19px; }
+        }
+    }
+    Text { text: root.title; font-family: Theme.display; font-size: 20px; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+    Text { text: root.text; font-size: 13px; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+// Une affiche dans une grille : image, titre en attendant, pastilles.
+export component GridPoster inherits Press {
+    in property <Card> card;
+    Rectangle {
+        border-radius: 13px;
+        clip: true;
+        background: Theme.card;
+        if !root.card.has-image: Text { text: root.card.title; x: 8px; width: parent.width - 16px; height: 100%; wrap: word-wrap; overflow: elide; color: Theme.muted; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        Image { source: root.card.image; width: 100%; height: 100%; image-fit: cover; opacity: root.card.has-image ? 1 : 0; animate opacity { duration: 320ms; easing: ease-out; } }
+        if root.card.badge != "": CardBadge { x: 6px; y: 6px; text: root.card.badge; }
+    }
+}
+
+// Un réglage qu'on allume ou éteint.
+export component Toggle inherits Press {
+    in property <string> title;
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled;
+    squeeze: 0.98;
+    height: max(58px, words.preferred-height + 22px);
+    clicked => { root.toggled(); }
+    Rectangle { border-radius: 16px; background: Theme.card; }
+    words := VerticalLayout {
+        x: 16px;
+        width: parent.width - 90px;
+        y: (parent.height - self.preferred-height) / 2;
+        height: self.preferred-height;
+        spacing: 3px;
+        Text { text: root.title; font-size: 14px; font-weight: 700; color: Theme.text; }
+        if root.text != "": Text { text: root.text; font-size: 11px; color: Theme.faint; wrap: word-wrap; }
+    }
+    Rectangle {
+        x: parent.width - 62px;
+        y: (parent.height - self.height) / 2;
+        width: 46px;
+        height: 26px;
+        border-radius: 13px;
+        background: root.checked ? Theme.amber : #ffffff26;
+        animate background { duration: 160ms; }
+        Rectangle {
+            x: root.checked ? parent.width - self.width - 3px : 3px;
+            y: 3px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: root.checked ? Theme.on-amber : Theme.text;
+            animate x { duration: 160ms; easing: ease-out; }
+        }
+    }
+}

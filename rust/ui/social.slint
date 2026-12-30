@@ -1,0 +1,571 @@
+// La Watch Party et le compte.
+import { Theme } from "theme.slint";
+import { Ui, Member, Message, Download } from "state.slint";
+import { Button, RoundButton, Chip, Field, Press, Icon, Spinner, Shelf, Fade, Empty, Toggle } from "widgets.slint";
+
+export component PartyScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+
+    if Ui.party-code == "": Flickable {
+        content-height: max(self.height, join.preferred-height);
+        join := VerticalLayout {
+            padding-top: root.top + 22px;
+            padding-bottom: root.bottom + 12px;
+            spacing: 16px;
+            alignment: start;
+
+            // Les visages du compte, serrés les uns contre les autres.
+            Rectangle {
+                height: 70px;
+                property <int> shown: min(Ui.faces.length, 3);
+                property <length> size: 68px;
+                property <length> step: 48px;
+                property <length> left: (self.width - self.size - self.shown * self.step) / 2;
+                for f[i] in Ui.faces: Rectangle {
+                    visible: i < 3;
+                    x: parent.left + i * parent.step;
+                    width: parent.size;
+                    height: parent.size;
+                    border-radius: parent.size / 2;
+                    border-width: 3px;
+                    border-color: Theme.ink;
+                    background: f.tint;
+                    clip: true;
+                    if f.has-image: Image { source: f.image; x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; image-fit: cover; }
+                }
+                Rectangle {
+                    x: parent.left + parent.shown * parent.step;
+                    width: parent.size;
+                    height: parent.size;
+                    border-radius: parent.size / 2;
+                    border-width: 3px;
+                    border-color: Theme.ink;
+                    background: Theme.amber;
+                    Icon { source: @image-url("../assets/icons/plus.svg"); tint: Theme.on-amber; width: 26px; height: 26px; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+                }
+            }
+            VerticalLayout {
+                padding-left: 28px;
+                padding-right: 28px;
+                spacing: 6px;
+                Text { text: "Watch Party"; font-family: Theme.display; font-size: 30px; font-weight: 700; color: Theme.text; horizontal-alignment: center; }
+                Text { text: "La même séance, chacun sur son écran."; font-size: 14px; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                Rectangle {
+                    border-radius: 22px;
+                    background: @linear-gradient(140deg, #8c99ff30 0%, #f5b94217 100%);
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 11px;
+                        Text { text: "Rejoindre des amis"; font-family: Theme.display; font-size: 18px; color: Theme.text; }
+                        Field {
+                            text <=> Ui.party-input;
+                            placeholder: "Code à 5 caractères";
+                            literal: true;
+                            icon: @image-url("../assets/icons/link.svg");
+                            has-icon: true;
+                            accepted => { Ui.party-join(); }
+                        }
+                        if Ui.party-error != "": Text { text: Ui.party-error; color: Theme.danger; font-size: 13px; wrap: word-wrap; }
+                        Button { text: "Rejoindre"; busy: Ui.party-busy; icon: @image-url("../assets/icons/users.svg"); has-icon: true; clicked => { Ui.party-join(); } }
+                    }
+                }
+            }
+
+            if Ui.party-picks.length > 0: Shelf {
+                title: "Lancer une séance";
+                cards: Ui.party-picks;
+                picked(key) => { Ui.party-pick(key); }
+            }
+
+            VerticalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                padding-top: 6px;
+                spacing: 12px;
+                for line[i] in [
+                    Ui.party-picks.length > 0 ? "Touche un titre, ou « Ensemble » sur une fiche : le salon s'ouvre." : "Ouvre la fiche d'un titre disponible et touche « Ensemble ».",
+                    "Partage le code avec « Inviter ».",
+                    "Lance la séance : lecture, pause et avance se font pour tout le monde."
+                ]: HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            border-radius: 15px;
+                            background: #8c99ff24;
+                            Text { text: i + 1; font-size: 13px; font-weight: 800; color: Theme.peri; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                    Text { text: line; font-size: 13px; color: Theme.muted; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                }
+            }
+        }
+    }
+
+    if Ui.party-code != "": VerticalLayout {
+        Rectangle {
+            height: root.width * 0.52;
+            if Ui.party-has-backdrop: Image { source: Ui.party-backdrop; width: 100%; height: 100%; image-fit: cover; }
+            Fade { y: parent.height * 0.2; height: parent.height * 0.8 + 1px; }
+            VerticalLayout {
+                y: parent.height - self.preferred-height;
+                height: self.preferred-height;
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 3px;
+                Text { text: Ui.party-title; font-family: Theme.display; font-size: 24px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                Text { text: Ui.party-sub; font-size: 12px; font-weight: 700; color: Theme.muted; wrap: word-wrap; }
+            }
+            Press {
+                x: 14px;
+                y: root.top + 10px;
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
+                background: #0b0c14b8;
+                clicked => { Ui.party-leave(); }
+                Icon { source: @image-url("../assets/icons/close.svg"); x: 12px; y: 12px; width: 20px; height: 20px; }
+            }
+        }
+        VerticalLayout {
+            padding-left: Theme.gap;
+            padding-right: Theme.gap;
+            padding-top: 12px;
+            spacing: 12px;
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    height: 54px;
+                    horizontal-stretch: 1;
+                    border-radius: 16px;
+                    background: #8c99ff1c;
+                    Text { x: 16px; y: 7px; text: "Code du salon"; font-size: 10px; color: Theme.peri; font-weight: 800; }
+                    Text { x: 16px; y: 22px; text: Ui.party-code; font-size: 22px; font-weight: 800; letter-spacing: 4px; color: Theme.text; }
+                }
+                Button { text: "Inviter"; kind: "glass"; horizontal-stretch: 0; height: 54px; icon: @image-url("../assets/icons/upload.svg"); has-icon: true; clicked => { Ui.party-share(); } }
+            }
+            Flickable {
+                height: 96px;
+                content-width: max(self.width, who.preferred-width);
+                who := HorizontalLayout {
+                    alignment: start;
+                    spacing: 12px;
+                    for m in Ui.members: VerticalLayout {
+                        width: 58px;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 52px;
+                                height: 52px;
+                                Rectangle {
+                                    border-radius: 17px;
+                                    clip: true;
+                                    background: Theme.peri;
+                                    if m.has-image: Image { source: m.image; width: 100%; height: 100%; image-fit: cover; }
+                                }
+                                if m.ready: Rectangle {
+                                    x: parent.width - 16px;
+                                    y: parent.height - 16px;
+                                    width: 18px;
+                                    height: 18px;
+                                    border-radius: 9px;
+                                    background: Theme.amber;
+                                    Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.on-amber; width: 12px; height: 12px; x: 3px; y: 3px; }
+                                }
+                            }
+                        }
+                        Text { text: m.me ? "Toi" : m.name; font-size: 11px; color: Theme.text; horizontal-alignment: center; overflow: elide; }
+                        Text { text: m.host ? "Hôte" : " "; font-size: 9px; font-weight: 800; color: Theme.amber; horizontal-alignment: center; }
+                    }
+                }
+            }
+            if Ui.party-host: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Chip { text: "Tout le monde contrôle"; selected: !Ui.party-host-only; clicked => { Ui.party-lock(false); } }
+                Chip { text: "Moi seul"; selected: Ui.party-host-only; clicked => { Ui.party-lock(true); } }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                if Ui.party-live: Button { text: "Rejoindre la séance"; icon: @image-url("../assets/icons/play.svg"); has-icon: true; clicked => { Ui.party-watch(); } }
+                if !Ui.party-live && Ui.party-host: Button { text: "Lancer la séance"; icon: @image-url("../assets/icons/play.svg"); has-icon: true; clicked => { Ui.party-start(); } }
+                if !Ui.party-live && !Ui.party-host: Button {
+                    text: Ui.party-ready ? "Prêt !" : "Je suis prêt";
+                    kind: Ui.party-ready ? "glass" : "primary";
+                    icon: @image-url("../assets/icons/check.svg");
+                    has-icon: true;
+                    clicked => { Ui.party-toggle-ready(); }
+                }
+            }
+            if Ui.party-error != "": Text { text: Ui.party-error; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
+        }
+        talk := Flickable {
+            vertical-stretch: 1;
+            content-height: max(self.height, lines.preferred-height);
+            property <int> count: Ui.chat.length;
+            changed count => { self.content-y = min(0px, self.height - self.content-height); }
+            lines := VerticalLayout {
+                alignment: end;
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                padding-top: 10px;
+                padding-bottom: 8px;
+                spacing: 6px;
+                if Ui.chat.length == 0: Text { text: "Le salon est calme. Dis bonjour !"; font-size: 13px; color: Theme.faint; horizontal-alignment: center; }
+                for c in Ui.chat: HorizontalLayout {
+                    alignment: c.mine ? end : start;
+                    Rectangle {
+                        border-radius: 14px;
+                        background: c.mine ? #f5b94229 : Theme.card;
+                        max-width: root.width * 0.8;
+                        VerticalLayout {
+                            padding: 9px;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            if !c.mine: Text { text: c.from; font-size: 10px; font-weight: 800; color: Theme.peri; }
+                            Text { text: c.text; font-size: 14px; color: Theme.text; wrap: word-wrap; }
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            // Les réactions et la saisie restent au-dessus de la barre de navigation.
+            padding-bottom: root.bottom + 6px;
+            spacing: 6px;
+            HorizontalLayout {
+                alignment: space-around;
+                for r in ["❤️", "😂", "😮", "😢", "👏", "🔥"]: Press {
+                    width: 44px;
+                    height: 36px;
+                    border-radius: 12px;
+                    background: self.down ? #ffffff24 : transparent;
+                    squeeze: 0.8;
+                    clicked => { Ui.party-react(r); }
+                    Text { text: r; font-size: 20px; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Field { text <=> Ui.say; placeholder: "Écrire au salon…"; accepted => { Ui.party-send(); } }
+                Button { text: "Envoyer"; kind: "glass"; horizontal-stretch: 0; height: 54px; clicked => { Ui.party-send(); } }
+            }
+        }
+    }
+}
+
+component Block inherits VerticalLayout {
+    in property <string> title;
+    spacing: 10px;
+    padding-left: Theme.gap;
+    padding-right: Theme.gap;
+    Text { text: root.title; font-family: Theme.display; font-size: 19px; color: Theme.text; }
+    @children
+}
+
+// Une grande action sous le nom : une icône dans sa pastille, et son nom.
+component Action inherits Press {
+    in property <string> text;
+    in property <image> icon;
+    in property <color> tint;
+    horizontal-stretch: 1;
+    height: 86px;
+    squeeze: 0.9;
+    Rectangle {
+        border-radius: 22px;
+        background: root.down ? Theme.card2 : Theme.card;
+        border-width: 1px;
+        border-color: #ffffff0f;
+    }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 12px;
+        width: 40px;
+        height: 40px;
+        border-radius: 14px;
+        background: root.tint.with-alpha(0.18);
+        Icon { source: root.icon; tint: root.tint; x: 9px; y: 9px; }
+    }
+    Text { y: 60px; width: 100%; text: root.text; font-size: 12px; font-weight: 800; color: Theme.text; horizontal-alignment: center; }
+}
+
+// Une ligne de réglage : icône, nom, valeur choisie.
+component Line inherits Press {
+    in property <string> text;
+    in property <string> value;
+    in property <image> icon;
+    in property <color> tint: Theme.peri;
+    in property <bool> arrow: true;
+    height: 62px;
+    squeeze: 0.97;
+    Rectangle { border-radius: 16px; background: root.down ? #ffffff12 : transparent; }
+    Rectangle {
+        x: 10px;
+        y: 12px;
+        width: 38px;
+        height: 38px;
+        border-radius: 13px;
+        background: root.tint.with-alpha(0.17);
+        Icon { source: root.icon; tint: root.tint; width: 20px; height: 20px; x: 9px; y: 9px; }
+    }
+    Text { x: 60px; y: root.value == "" ? 0px : 12px; height: root.value == "" ? parent.height : 19px; width: parent.width - 96px; text: root.text; font-size: 14px; font-weight: 800; color: Theme.text; vertical-alignment: center; overflow: elide; }
+    if root.value != "": Text { x: 60px; y: 33px; width: parent.width - 96px; text: root.value; font-size: 12px; color: Theme.muted; overflow: elide; }
+    if root.arrow: Icon { source: @image-url("../assets/icons/right.svg"); tint: Theme.faint; width: 18px; height: 18px; x: parent.width - 30px; y: 22px; }
+}
+
+component Panel inherits Rectangle {
+    border-radius: 22px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: #ffffff0f;
+}
+
+// Le choix d'un réglage, en feuille qui monte du bas.
+export component PrefSheet inherits Rectangle {
+    in property <length> bottom;
+    property <string> which: Ui.pref-sheet;
+    // La feuille garde son contenu pendant qu'elle redescend.
+    property <string> kept: "audio";
+    changed which => { if self.which != "" { self.kept = self.which; } }
+    property <[[string]]> options: root.kept == "audio" ? [["fre", "Français"], ["eng", "Anglais"], ["jpn", "Japonais"], ["spa", "Espagnol"]]
+        : root.kept == "sub" ? [["", "Aucun"], ["fre", "Français"], ["eng", "Anglais"]]
+        : [["auto", "Originale"], ["720p", "720p"], ["480p", "480p, pour la 4G"]];
+    property <string> value: root.kept == "audio" ? Ui.pref-audio : root.kept == "sub" ? Ui.pref-sub : Ui.pref-quality;
+    property <float> open: root.which == "" ? 0 : 1;
+    animate open { duration: 300ms; easing: cubic-bezier(0.2, 0.9, 0.2, 1); }
+    visible: root.open > 0.01;
+    background: #05060a.with-alpha(0.72 * root.open);
+    TouchArea { clicked => { Ui.pref-sheet = ""; } }
+    sheet := Rectangle {
+        height: list.preferred-height;
+        y: parent.height - self.height * root.open;
+        background: Theme.ink2;
+        border-top-left-radius: 28px;
+        border-top-right-radius: 28px;
+        TouchArea { }
+        list := VerticalLayout {
+            padding: 14px;
+            padding-bottom: root.bottom + 18px;
+            spacing: 4px;
+            Text { text: root.kept == "audio" ? "Langue préférée" : root.kept == "sub" ? "Sous-titres" : "Qualité"; font-family: Theme.display; font-size: 21px; font-weight: 700; color: Theme.text; horizontal-alignment: center; height: 44px; vertical-alignment: center; }
+            for o in root.options: Press {
+                height: 54px;
+                squeeze: 0.97;
+                border-radius: 16px;
+                background: root.value == o[0] ? #f5b94222 : self.down ? #ffffff12 : transparent;
+                clicked => {
+                    Ui.set-pref(root.kept == "quality" ? "quality" : root.kept, o[0]);
+                    Ui.pref-sheet = "";
+                }
+                Text { x: 18px; width: parent.width - 60px; height: parent.height; text: o[1]; font-size: 15px; font-weight: 700; color: root.value == o[0] ? Theme.amber : Theme.text; vertical-alignment: center; }
+                if root.value == o[0]: Icon { source: @image-url("../assets/icons/check.svg"); tint: Theme.amber; x: parent.width - 40px; y: 16px; }
+            }
+        }
+    }
+}
+
+export component AccountScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    pure function language(code: string) -> string {
+        return code == "fre" ? "Français" : code == "eng" ? "Anglais" : code == "jpn" ? "Japonais" : code == "spa" ? "Espagnol" : "Aucun";
+    }
+    scroll := Flickable {
+        content-height: max(self.height, content.preferred-height);
+        content := VerticalLayout {
+            alignment: start;
+            padding-bottom: root.bottom + 14px;
+            spacing: 22px;
+
+            // En tête : le profil en grand, sur sa couleur.
+            Rectangle {
+                height: head.preferred-height;
+                Rectangle { background: @linear-gradient(180deg, Ui.me-tint.with-alpha(0.46) 0%, Ui.me-tint.with-alpha(0.14) 55%, Ui.me-tint.with-alpha(0) 100%); }
+                Rectangle {
+                    x: parent.width * 0.5;
+                    y: -parent.width * 0.35;
+                    width: parent.width;
+                    height: self.width;
+                    background: @radial-gradient(circle, #8c99ff3d 0%, #8c99ff00 65%);
+                }
+                head := VerticalLayout {
+                    padding-top: root.top + 30px;
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    padding-bottom: 4px;
+                    spacing: 12px;
+                    HorizontalLayout {
+                        alignment: center;
+                        Press {
+                            width: 132px;
+                            height: 132px;
+                            squeeze: 0.92;
+                            clicked => { Ui.edit-profile("me"); }
+                            Rectangle {
+                                border-radius: 44px;
+                                border-width: 2px;
+                                border-color: Ui.me-tint.with-alpha(0.7);
+                                drop-shadow-blur: 40px;
+                                drop-shadow-color: Ui.me-tint.with-alpha(0.45);
+                            }
+                            Rectangle {
+                                x: 7px;
+                                y: 7px;
+                                width: 118px;
+                                height: 118px;
+                                border-radius: 38px;
+                                clip: true;
+                                background: Ui.me-tint;
+                                if Ui.me-has-image: Image { source: Ui.me-image; width: 100%; height: 100%; image-fit: cover; }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 2px;
+                        Text { text: Ui.me-name; font-family: Theme.display; font-size: 30px; font-weight: 700; color: Theme.text; horizontal-alignment: center; overflow: elide; }
+                        Text { text: Ui.me-kid ? "Profil enfant" : "Ton profil"; font-size: 12px; font-weight: 700; color: Theme.muted; horizontal-alignment: center; }
+                    }
+                    HorizontalLayout {
+                        padding-top: 6px;
+                        spacing: 10px;
+                        Action { text: "Changer"; tint: Theme.peri; icon: @image-url("../assets/icons/users.svg"); clicked => { Ui.switch-profile(); } }
+                        Action { text: "Modifier"; tint: Theme.amber; icon: @image-url("../assets/icons/edit.svg"); clicked => { Ui.edit-profile("me"); } }
+                        if !Ui.me-kid: Action { text: "Ajouter"; tint: #ff9f8a; icon: @image-url("../assets/icons/plus.svg"); clicked => { Ui.edit-profile("new"); } }
+                    }
+                    if Ui.me-stats.length > 0: Panel {
+                        height: 78px;
+                        HorizontalLayout {
+                            for s in Ui.me-stats: VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: s.value; font-family: Theme.display; font-size: 25px; font-weight: 700; color: Theme.amber; horizontal-alignment: center; }
+                                Text { text: s.label; font-size: 11px; color: Theme.muted; horizontal-alignment: center; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Une version prête : en haut de la page, pas cachée tout en bas.
+            if Ui.update-ready: HorizontalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                Rectangle {
+                    border-radius: 22px;
+                    background: #f5b94224;
+                    border-width: 1px;
+                    border-color: #f5b94266;
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        Text { text: "Nouvelle version"; font-family: Theme.display; font-size: 19px; font-weight: 700; color: Theme.text; }
+                        Text { text: Ui.update-note; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+                        Button { text: Ui.update-busy ? "Un instant…" : "Mettre à jour"; clicked => { Ui.update(); } }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                Panel {
+                    height: 76px;
+                    Line {
+                        y: 7px;
+                        text: "Mes téléchargements";
+                        value: Ui.offline-summary;
+                        tint: Theme.amber;
+                        icon: @image-url("../assets/icons/download.svg");
+                        clicked => { Ui.open-downloads(); }
+                    }
+                }
+            }
+
+            if Ui.downloads.length > 0: Block {
+                title: "En préparation sur le serveur";
+                for d in Ui.downloads: Panel {
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        Text { text: d.name; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide; }
+                        Text { text: d.detail; font-size: 11px; color: Theme.muted; }
+                        Rectangle {
+                            height: 6px;
+                            border-radius: 3px;
+                            background: #ffffff1f;
+                            Rectangle { x: 0; width: parent.width * d.progress; border-radius: 3px; background: Theme.peri; animate width { duration: 600ms; } }
+                        }
+                    }
+                }
+            }
+
+            if Ui.follows.length > 0: Shelf {
+                title: "Séries suivies";
+                cards: Ui.follows;
+                caption: true;
+                picked(key) => { Ui.open(key); }
+            }
+
+            if Ui.my-list.length > 0: Shelf {
+                title: "Ma liste";
+                cards: Ui.my-list;
+                picked(key) => { Ui.open(key); }
+            }
+            if Ui.my-list.length == 0: Block {
+                title: "Ma liste";
+                Text { text: "Ajoute un titre depuis sa fiche : il t'attendra ici."; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            }
+
+            Block {
+                title: "Lecture";
+                Panel {
+                    VerticalLayout {
+                        padding: 6px;
+                        Line { text: "Langue préférée"; value: root.language(Ui.pref-audio); icon: @image-url("../assets/icons/audio.svg"); clicked => { Ui.pref-sheet = "audio"; } }
+                        Line { text: "Sous-titres"; value: root.language(Ui.pref-sub); tint: #7fd6c2; icon: @image-url("../assets/icons/subs.svg"); clicked => { Ui.pref-sheet = "sub"; } }
+                        Line { text: "Qualité"; value: Ui.pref-quality == "auto" ? "Originale" : Ui.pref-quality; tint: Theme.amber; icon: @image-url("../assets/icons/gauge.svg"); clicked => { Ui.pref-sheet = "quality"; } }
+                        Toggle { title: "Enchaîner les épisodes"; text: "Le suivant démarre tout seul."; checked: Ui.pref-next; toggled => { Ui.set-pref("autoNext", Ui.pref-next ? "0" : "1"); } }
+                    }
+                }
+            }
+
+            Block {
+                title: "Application";
+                Panel {
+                    VerticalLayout {
+                        padding: 6px;
+                        Line {
+                            text: Ui.update-busy ? "Un instant…" : Ui.update-ready ? "Installer la mise à jour" : "Chercher une mise à jour";
+                            value: Ui.update-note != "" ? Ui.update-note : Ui.version;
+                            tint: Ui.update-ready ? Theme.amber : Theme.peri;
+                            icon: @image-url("../assets/icons/fresh.svg");
+                            clicked => { Ui.update(); }
+                        }
+                        Line { text: "Se déconnecter"; tint: Theme.danger; arrow: false; icon: @image-url("../assets/icons/logout.svg"); clicked => { Ui.logout(); } }
+                    }
+                }
+                Text { text: "Application écrite en Rust · Interface : Slint · Icônes : Papicons"; font-size: 11px; color: Theme.faint; wrap: word-wrap; horizontal-alignment: center; }
+            }
+        }
+    }
+    // L'heure et la batterie restent lisibles quand la page passe dessous.
+    Rectangle {
+        y: 0;
+        height: root.top + 14px;
+        background: @linear-gradient(180deg, #0b0c14 0%, #0b0c14d9 70%, #0b0c1400 100%);
+        opacity: min(1, max(0, -scroll.content-y / 120px));
+    }
+}

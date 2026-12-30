@@ -1,0 +1,154 @@
+// Créer ou modifier un profil : prénom, avatar, code à 4 chiffres.
+import { Theme } from "theme.slint";
+import { Ui, AvatarChoice } from "state.slint";
+import { Button, Field, ChipRow, Press, Icon, Spinner, Toggle } from "widgets.slint";
+
+export component EditorScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    property <int> columns: max(4, floor((self.width - 2 * Theme.gap + 10px) / 92px));
+    property <length> cell: (self.width - 2 * Theme.gap - (columns - 1) * 10px) / columns;
+    TouchArea { }
+
+    Flickable {
+        y: 0;
+        height: parent.height - footer.height;
+        content-height: max(self.height, column.preferred-height);
+        column := VerticalLayout {
+            alignment: start;
+            spacing: 16px;
+            padding-top: root.top + 64px;
+            padding-bottom: 20px;
+
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 112px;
+                    height: 112px;
+                    border-radius: 34px;
+                    clip: true;
+                    background: Ui.edit-tint;
+                    if !Ui.edit-has-image: Text { text: Ui.edit-initial; font-family: Theme.display; font-size: 46px; font-weight: 700; color: Theme.ink; horizontal-alignment: center; vertical-alignment: center; }
+                    if Ui.edit-has-image: Image { source: Ui.edit-image; width: 100%; height: 100%; image-fit: cover; }
+                }
+            }
+
+            VerticalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 12px;
+                Field {
+                    text <=> Ui.edit-name;
+                    placeholder: "Prénom";
+                    icon: @image-url("../assets/icons/user.svg");
+                    has-icon: true;
+                    edited(v) => { Ui.edit-name-changed(); }
+                }
+                if Ui.editor == "new": Toggle {
+                    title: "Profil enfant";
+                    text: "Seulement des films et des séries pour les petits.";
+                    checked: Ui.edit-kid;
+                    toggled => { Ui.edit-kid = !Ui.edit-kid; }
+                }
+                if Ui.edit-can-lock && !Ui.edit-kid: VerticalLayout {
+                    spacing: 8px;
+                    Field {
+                        text <=> Ui.edit-pin;
+                        placeholder: Ui.edit-locked ? "Nouveau code à 4 chiffres" : "Code à 4 chiffres (facultatif)";
+                        input-type: InputType.number;
+                        literal: true;
+                        icon: @image-url("../assets/icons/lock.svg");
+                        has-icon: true;
+                    }
+                    if Ui.edit-locked: Toggle {
+                        title: "Retirer le code";
+                        text: "Ce profil s'ouvrira sans rien taper.";
+                        checked: Ui.edit-unlock;
+                        toggled => { Ui.edit-unlock = !Ui.edit-unlock; }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    padding-left: Theme.gap;
+                    Text { text: "Choisis ton avatar"; font-family: Theme.display; font-size: 19px; font-weight: 600; color: Theme.text; }
+                }
+                if Ui.avatar-groups.length > 0: ChipRow {
+                    labels: Ui.avatar-groups;
+                    current: Ui.avatar-group;
+                    picked(i) => { Ui.pick-avatar-group(i); }
+                }
+                if Ui.avatar-subs.length > 0: ChipRow {
+                    labels: Ui.avatar-subs;
+                    current: Ui.avatar-sub;
+                    picked(i) => { Ui.pick-avatar-sub(i); }
+                }
+                if Ui.avatar-groups.length == 0: HorizontalLayout { alignment: center; padding: 20px; Spinner { } }
+                VerticalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    spacing: 10px;
+                    for line in (Ui.avatar-choices.length + root.columns - 1) / root.columns: HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        for c in root.columns: slot := Rectangle {
+                            property <int> n: line * root.columns + c;
+                            width: root.cell;
+                            height: root.cell;
+                            if slot.n < Ui.avatar-choices.length: Press {
+                                squeeze: 0.93;
+                                clicked => { Ui.pick-avatar(slot.n); }
+                                Rectangle {
+                                    border-radius: 20px;
+                                    background: Ui.avatar-choices[slot.n].chosen ? Theme.amber : transparent;
+                                    Rectangle {
+                                        x: 3px;
+                                        y: 3px;
+                                        width: parent.width - 6px;
+                                        height: parent.height - 6px;
+                                        border-radius: 17px;
+                                        clip: true;
+                                        background: Theme.card;
+                                        if Ui.avatar-choices[slot.n].has-image: Image { source: Ui.avatar-choices[slot.n].image; width: 100%; height: 100%; image-fit: cover; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if Ui.avatar-more: Button { text: "Voir plus"; kind: "glass"; height: 42px; clicked => { Ui.more-avatars(); } }
+                }
+            }
+        }
+    }
+
+    // Le haut reste lisible quand la liste des avatars passe dessous.
+    Rectangle { y: 0; height: root.top + 58px; background: @linear-gradient(180deg, #0b0c14 0%, #0b0c14 80%, #0b0c1400 100%); }
+    Press {
+        x: 14px;
+        y: root.top + 8px;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: #ffffff14;
+        clicked => { Ui.back(); }
+        Icon { source: @image-url("../assets/icons/left.svg"); x: 11px; y: 11px; }
+    }
+    Text { x: 70px; y: root.top + 8px; height: 44px; width: parent.width - 86px; text: Ui.editor == "new" ? "Nouveau profil" : "Mon profil"; font-family: Theme.display; font-size: 20px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+
+    footer := Rectangle {
+        y: parent.height - self.height;
+        height: save.height + root.bottom + 24px;
+        background: Theme.ink2;
+        save := Button {
+            x: Theme.gap;
+            y: 12px;
+            width: parent.width - 2 * Theme.gap;
+            text: Ui.editor == "new" ? "Créer le profil" : "Enregistrer";
+            busy: Ui.edit-busy;
+            clicked => { Ui.editor-save(); }
+        }
+    }
+}

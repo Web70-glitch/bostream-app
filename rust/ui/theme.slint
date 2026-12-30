@@ -1,0 +1,27 @@
+// Les couleurs et les polices du site : encre, ivoire, ambre et pervenche.
+import "../assets/fonts/manrope.ttf";
+import "../assets/fonts/fraunces.ttf";
+import "../assets/fonts/fraunces-italic.ttf";
+
+// Le petit coup sec qu'on sent sous le doigt quand un bouton répond.
+export global Fx {
+    callback tick();
+}
+
+export global Theme {
+    out property <color> ink: #0b0c14;
+    out property <color> ink2: #11131e;
+    out property <color> card: #181b2a;
+    out property <color> card2: #20243a;
+    out property <color> line: #ffffff14;
+    out property <color> text: #f4f0e8;
+    out property <color> muted: #f4f0e8a6;
+    out property <color> faint: #f4f0e866;
+    out property <color> amber: #f5b942;
+    out property <color> amber-deep: #d8942b;
+    out property <color> on-amber: #1a1204;
+    out property <color> peri: #8c99ff;
+    out property <color> danger: #ff8577;
+    out property <string> display: "Fraunces";
+    out property <length> gap: 18px;
+}

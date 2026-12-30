@@ -1,0 +1,812 @@
+// Accueil, Explorer et Télé.
+import { Theme } from "theme.slint";
+import { Ui, Row, Channel, Show, Hero } from "state.slint";
+import { Button, Field, Press, Icon, Spinner, Shelf, Chip, ChipRow, SectionTitle, Poster, Fade, Empty, GridPoster } from "widgets.slint";
+
+// Une affiche du carrousel : l'image se pose en dézoomant, le titre suit le doigt avec elle.
+component Slide inherits Rectangle {
+    in property <Hero> hero;
+    in property <bool> current;
+    clip: true;
+    Image {
+        source: root.hero.image;
+        width: parent.width * (root.current ? 1 : 1.14);
+        height: parent.height * (root.current ? 1 : 1.14);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        image-fit: cover;
+        opacity: root.hero.has-image ? 1 : 0;
+        animate opacity { duration: 500ms; easing: ease-out; }
+        animate width, height, x, y { duration: 1600ms; easing: cubic-bezier(0.2, 0.8, 0.2, 1); }
+    }
+    TouchArea { clicked => { Ui.open(root.hero.key); } }
+    Fade { y: parent.height * 0.42; height: parent.height * 0.58 + 1px; }
+    VerticalLayout {
+        y: parent.height - 96px - self.preferred-height;
+        height: self.preferred-height;
+        padding-left: 24px;
+        padding-right: 24px;
+        spacing: 8px;
+        // Le logo du titre, quand l'affiche est sans texte.
+        if root.hero.has-logo: HorizontalLayout {
+            alignment: center;
+            Image { source: root.hero.logo; width: min(root.width * 0.72, 310px); height: 92px; image-fit: contain; }
+        }
+        if !root.hero.has-logo: Text {
+            text: root.hero.title;
+            font-family: Theme.display;
+            font-size: 34px;
+            font-weight: 700;
+            color: Theme.text;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+        Text { text: root.hero.meta; font-size: 12px; font-weight: 700; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+    }
+}
+
+// Le point d'une affiche : celui du moment s'allonge et se remplit jusqu'à la suivante.
+component Dot inherits Rectangle {
+    in property <bool> current;
+    in property <bool> running;
+    property <bool> started;
+    Timer { interval: 40ms; running: !root.started; triggered => { root.started = true; } }
+    width: root.current ? 30px : 7px;
+    height: 7px;
+    border-radius: 4px;
+    background: #ffffff40;
+    clip: true;
+    animate width { duration: 300ms; easing: cubic-bezier(0.34, 1.4, 0.5, 1); }
+    // Par petits pas : une animation continue ferait redessiner tout l'écran à chaque rafraîchissement,
+    // tant que l'accueil reste ouvert (près d'un cœur occupé, et la batterie avec).
+    property <bool> filling: root.started && root.current && root.running;
+    property <int> step;
+    changed filling => { root.step = 0; }
+    Timer { interval: 320ms; running: root.filling && root.step < 20; triggered => { root.step += 1; } }
+    Rectangle {
+        x: 0;
+        width: root.current ? 7px + (parent.width - 7px) * root.step / 20 : 0px;
+        height: parent.height;
+        border-radius: 4px;
+        background: Theme.amber;
+    }
+}
+
+// La grande affiche : elle change toute seule et se feuillette du doigt.
+component Carousel inherits Rectangle {
+    in property <bool> running;
+    property <int> count: Ui.heroes.length;
+    property <length> drag: swipe.swiping ? swipe.current-position.x - swipe.pressed-position.x : 0px;
+    property <int> at: Ui.hero-index;
+    property <Hero> shown: Ui.hero-index < Ui.heroes.length ? Ui.heroes[Ui.hero-index] : { };
+    clip: true;
+    function go(step: int) {
+        if (root.count > 1) {
+            Ui.hero-index = mod(Ui.hero-index + step + root.count, root.count);
+        }
+    }
+    next := Timer { interval: 6500ms; running: root.running && root.count > 1 && !swipe.swiping; triggered => { root.go(1); } }
+    changed at => { next.restart(); }
+
+    swipe := SwipeGestureHandler {
+        height: parent.height - 92px;
+        y: 0;
+        handle-swipe-left: root.count > 1;
+        handle-swipe-right: root.count > 1;
+        swiped => {
+            if (self.current-position.x < self.pressed-position.x - 55px) { root.go(1); }
+            else if (self.current-position.x > self.pressed-position.x + 55px) { root.go(-1); }
+        }
+        for hero[i] in Ui.heroes: Slide {
+            // La place par rapport à l'affiche du moment, en tournant en rond.
+            property <int> place: mod(i - Ui.hero-index + floor(root.count / 2) + root.count, root.count) - floor(root.count / 2);
+            x: self.place * root.width + root.drag;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            hero: hero;
+            current: self.place == 0;
+            visible: self.place >= -1 && self.place <= 1;
+            animate x { duration: swipe.swiping ? 0ms : 520ms; easing: cubic-bezier(0.22, 0.9, 0.25, 1); }
+        }
+    }
+
+    if root.count > 0: HorizontalLayout {
+        y: parent.height - 84px;
+        height: 50px;
+        padding-left: 22px;
+        padding-right: 22px;
+        spacing: 10px;
+        Button {
+            text: root.shown.playable ? "Lecture" : "Voir la fiche";
+            icon: @image-url("../assets/icons/play.svg");
+            has-icon: root.shown.playable;
+            clicked => { Ui.hero-play(); }
+        }
+        Button {
+            text: "Ma liste";
+            kind: "glass";
+            icon: root.shown.in-list ? @image-url("../assets/icons/check.svg") : @image-url("../assets/icons/plus.svg");
+            has-icon: true;
+            clicked => { Ui.hero-list(); }
+        }
+    }
+    if root.count > 1: HorizontalLayout {
+        y: parent.height - 20px;
+        height: 7px;
+        alignment: center;
+        spacing: 6px;
+        for hero[i] in Ui.heroes: Dot { current: i == Ui.hero-index; running: root.running && !swipe.swiping; }
+    }
+}
+
+export component HomeScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    property <length> hero-h: min(self.width * 1.36, self.height * 0.74);
+    property <int> columns: max(3, floor((self.width - 2 * Theme.gap + 10px) / 122px));
+    property <length> cell: (self.width - 2 * Theme.gap - (columns - 1) * 10px) / columns;
+    // Une autre catégorie : on repart du haut.
+    property <int> nonce: Ui.home-nonce;
+    changed nonce => { scroll.content-y = 0; }
+
+    scroll := Flickable {
+        content-height: max(self.height, column.preferred-height);
+        changed content-y => {
+            Ui.home-scrolled(-self.content-y, self.height);
+            if (Ui.orb > 0 && -self.content-y > self.content-height - self.height - 600px) { Ui.grid-more(); }
+        }
+        column := VerticalLayout {
+            alignment: start;
+            spacing: 24px;
+            padding-bottom: root.bottom + 8px;
+
+            Carousel {
+                height: root.hero-h;
+                running: Ui.screen == "main" && Ui.tab == 0 && Ui.editor == "" && -scroll.content-y < root.hero-h * 0.6;
+            }
+
+            if Ui.home-error != "": VerticalLayout {
+                padding: 30px;
+                spacing: 12px;
+                Text { text: Ui.home-error; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+                Button { text: "Réessayer"; kind: "glass"; clicked => { Ui.retry(); } }
+            }
+            if Ui.home-loading: HorizontalLayout { alignment: center; padding: 20px; Spinner { } }
+
+            // Les genres en bulles illustrées, qu'on fait glisser.
+            if Ui.orbs.length > 0: Flickable {
+                height: 106px;
+                content-width: max(self.width, bubbles.preferred-width);
+                bubbles := HorizontalLayout {
+                    alignment: start;
+                    spacing: 0px;
+                    padding-left: Theme.gap - 9px;
+                    padding-right: Theme.gap - 9px;
+                    for o[i] in Ui.orbs: Press {
+                        // La première bulle ne sert qu'à quitter la catégorie ouverte : absente sinon.
+                        property <bool> gone: i == 0 && Ui.orb == 0;
+                        width: self.gone ? 0px : 86px;
+                        visible: !self.gone;
+                        squeeze: 0.92;
+                        clicked => { Ui.pick-orb(i == Ui.orb ? 0 : i); }
+                        animate width { duration: 260ms; easing: ease-out; }
+                        Rectangle {
+                            x: 9px;
+                            y: 0;
+                            width: 68px;
+                            height: 68px;
+                            border-radius: 34px;
+                            background: i == Ui.orb ? Theme.amber : transparent;
+                            Rectangle {
+                                x: 3px;
+                                y: 3px;
+                                width: 62px;
+                                height: 62px;
+                                border-radius: 31px;
+                                clip: true;
+                                background: @linear-gradient(150deg, #8c99ff66 0%, #f5b94233 100%);
+                                if o.has-image: Image { source: o.image; width: 100%; height: 100%; image-fit: cover; }
+                                if i == 0: Rectangle {
+                                    background: #0b0c1466;
+                                    Icon { source: @image-url("../assets/icons/close.svg"); x: 19px; y: 19px; width: 24px; height: 24px; }
+                                }
+                            }
+                        }
+                        Text { y: 74px; width: 100%; height: 30px; text: i == 0 ? "Fermer" : o.name; font-size: 11px; font-weight: 700; color: i == Ui.orb ? Theme.text : Theme.muted; horizontal-alignment: center; vertical-alignment: TextVerticalAlignment.top; wrap: word-wrap; overflow: elide; }
+                    }
+                }
+            }
+
+            if Ui.orb == 0: VerticalLayout {
+                spacing: 24px;
+                for row[i] in Ui.rows: Shelf {
+                    title: row.title;
+                    cards: row.cards;
+                    wide: row.wide;
+                    caption: row.caption;
+                    ranked: row.ranked;
+                    picked(key) => { Ui.open(key); }
+                    slid(x) => { Ui.row-slid(i, x); }
+                }
+            }
+
+            // Un genre choisi : sa grille, avec le tri.
+            if Ui.orb > 0: VerticalLayout {
+                spacing: 14px;
+                SectionTitle { text: Ui.grid-title; }
+                ChipRow {
+                    labels: ["Populaires", "Mieux notés", "Récents"];
+                    current: Ui.sort;
+                    picked(i) => { Ui.pick-sort(i); }
+                }
+                VerticalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    spacing: 10px;
+                    for line in (Ui.grid.length + root.columns - 1) / root.columns: HorizontalLayout {
+                        spacing: 10px;
+                        alignment: start;
+                        for c in root.columns: slot := Rectangle {
+                            property <int> n: line * root.columns + c;
+                            width: root.cell;
+                            height: root.cell * 1.5;
+                            if slot.n < Ui.grid.length: GridPoster {
+                                card: Ui.grid[slot.n];
+                                clicked => { Ui.open(Ui.grid[slot.n].key); }
+                            }
+                        }
+                    }
+                    if Ui.grid-busy: HorizontalLayout { alignment: center; padding: 16px; Spinner { } }
+                }
+            }
+        }
+    }
+
+    // L'en-tête reste en place : transparent sur l'affiche, plein dès qu'on descend.
+    Rectangle {
+        y: 0;
+        height: root.top + 72px;
+        property <float> solid: min(1, max(0, (-scroll.content-y - 60px) / 240px));
+        Rectangle { background: @linear-gradient(180deg, #0b0c14d9 0%, #0b0c1480 60%, #0b0c1400 100%); }
+        // Le bas reste fondu : aucune bordure nette sur l'image pendant le défilement.
+        Rectangle { background: @linear-gradient(180deg, #0b0c14 0%, #0b0c14 78%, #0b0c1400 100%); opacity: parent.solid; }
+        Image { x: 20px; y: root.top + 19px; width: 113px; height: 26px; source: @image-url("../assets/brand/mot.svg"); }
+        Press {
+            x: parent.width - 60px;
+            y: root.top + 11px;
+            width: 42px;
+            height: 42px;
+            clicked => { Ui.go-tab(4); }
+            Rectangle {
+                border-radius: 14px;
+                clip: true;
+                background: Ui.me-tint;
+                if Ui.me-has-image: Image { source: Ui.me-image; width: 100%; height: 100%; image-fit: cover; }
+            }
+        }
+    }
+}
+
+export component SearchScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    property <int> columns: max(3, floor((self.width - 2 * Theme.gap + 10px) / 122px));
+    // Les affiches s'étirent pour remplir la largeur.
+    property <length> cell: (self.width - 2 * Theme.gap - (columns - 1) * 10px) / columns;
+
+    VerticalLayout {
+        padding-top: root.top + 12px;
+        spacing: 12px;
+        HorizontalLayout {
+            padding-left: Theme.gap;
+            padding-right: Theme.gap;
+            Field {
+                text <=> Ui.query;
+                placeholder: "Un film, une série, un acteur…";
+                icon: @image-url("../assets/icons/search.svg");
+                has-icon: true;
+                edited(v) => { Ui.search-edited(v); }
+                accepted => { Ui.search-edited(Ui.query); }
+            }
+        }
+        ChipRow {
+            labels: ["Tout", "Films", "Séries", "Anime"];
+            current: Ui.kind;
+            picked(i) => { Ui.pick-kind(i); }
+        }
+        list := Flickable {
+            property <int> nonce: Ui.search-nonce;
+            changed nonce => { self.content-y = 0; }
+            content-height: max(self.height, content.preferred-height);
+            changed content-y => {
+                if -self.content-y > self.content-height - self.height - 600px { Ui.search-more(); }
+            }
+            content := VerticalLayout {
+                alignment: start;
+                spacing: 16px;
+                padding-bottom: root.bottom + 12px;
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+
+                // Dans un genre : passer à un autre en faisant glisser, et trier.
+                if Ui.query == "" && Ui.genre >= 0: Rectangle {
+                    height: 92px;
+                    ChipRow {
+                        x: -Theme.gap;
+                        y: 0;
+                        width: parent.width + 2 * Theme.gap;
+                        labels: Ui.genre-chips;
+                        current: Ui.genre-chip;
+                        picked(i) => { Ui.pick-genre-chip(i); }
+                    }
+                    ChipRow {
+                        x: -Theme.gap;
+                        y: 52px;
+                        width: parent.width + 2 * Theme.gap;
+                        labels: ["Populaires", "Mieux notés", "Récents"];
+                        current: Ui.search-sort;
+                        picked(i) => { Ui.pick-search-sort(i); }
+                    }
+                }
+
+                if Ui.query == "" && Ui.genre < 0 && Ui.brands.length > 0: VerticalLayout {
+                    spacing: 10px;
+                    Text { text: "Plateformes"; font-family: Theme.display; font-size: 19px; color: Theme.text; }
+                    Rectangle {
+                    height: 92px;
+                    Flickable {
+                        x: -Theme.gap;
+                        width: parent.width + 2 * Theme.gap;
+                        content-width: max(self.width, brands.preferred-width);
+                        brands := HorizontalLayout {
+                            alignment: start;
+                            padding-left: Theme.gap;
+                            padding-right: Theme.gap;
+                            spacing: 12px;
+                            for b in Ui.brands: Press {
+                                width: 66px;
+                                clicked => { Ui.open-brand(b.slug); }
+                                Rectangle {
+                                    x: 1px;
+                                    y: 0;
+                                    width: 64px;
+                                    height: 64px;
+                                    border-radius: 17px;
+                                    clip: true;
+                                    background: Theme.card;
+                                    Image {
+                                        source: b.logo;
+                                        width: 100%;
+                                        height: 100%;
+                                        image-fit: cover;
+                                        opacity: b.has-logo ? 1 : 0;
+                                        animate opacity { duration: 260ms; }
+                                    }
+                                }
+                                Text { y: 70px; width: 100%; text: b.name; font-size: 11px; font-weight: 700; color: Theme.muted; horizontal-alignment: center; overflow: elide; }
+                            }
+                        }
+                    }
+                    }
+                }
+
+                if Ui.query == "" && Ui.genre < 0 && Ui.saga-tiles.length > 0: VerticalLayout {
+                    spacing: 10px;
+                    HorizontalLayout {
+                        Text { text: "Les grandes sagas"; font-family: Theme.display; font-size: 19px; color: Theme.text; vertical-alignment: center; }
+                        all := Press {
+                            width: more.preferred-width + 10px;
+                            height: 30px;
+                            horizontal-stretch: 0;
+                            clicked => { Ui.open-sagas(); }
+                            more := Text { text: "Tout voir"; font-size: 13px; font-weight: 700; color: Theme.amber; vertical-alignment: center; horizontal-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                    height: 104px;
+                    Flickable {
+                        x: -Theme.gap;
+                        width: parent.width + 2 * Theme.gap;
+                        content-width: max(self.width, sagas.preferred-width);
+                        sagas := HorizontalLayout {
+                            alignment: start;
+                            padding-left: Theme.gap;
+                            padding-right: Theme.gap;
+                            spacing: 10px;
+                            for s in Ui.saga-tiles: Press {
+                                width: 172px;
+                                border-radius: 15px;
+                                clip: true;
+                                background: Theme.card;
+                                clicked => { Ui.open(s.key); }
+                                Image {
+                                    source: s.art;
+                                    width: 100%;
+                                    height: 100%;
+                                    image-fit: cover;
+                                    opacity: s.has-art ? 1 : 0;
+                                    animate opacity { duration: 260ms; }
+                                }
+                                Rectangle { background: @linear-gradient(180deg, #0b0c1400 30%, #0b0c14f0 100%); }
+                                Text {
+                                    x: 11px;
+                                    y: parent.height - self.height - 9px;
+                                    width: parent.width - 22px;
+                                    text: s.name;
+                                    font-family: Theme.display;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+
+                if Ui.query == "" && Ui.genre < 0: VerticalLayout {
+                    spacing: 10px;
+                    Text { text: "Parcourir par genre"; font-family: Theme.display; font-size: 19px; color: Theme.text; }
+                    for line in (Ui.genres.length + 1) / 2: HorizontalLayout {
+                        spacing: 10px;
+                        for c in 2: tile := Press {
+                            property <int> n: line * 2 + c;
+                            height: 74px;
+                            horizontal-stretch: 1;
+                            enabled: tile.n < Ui.genres.length;
+                            visible: tile.n < Ui.genres.length;
+                            border-radius: 16px;
+                            clip: true;
+                            background: tile.n < Ui.genres.length ? @linear-gradient(115deg, Ui.genres[tile.n].tint.with-alpha(0.40) 0%, Ui.genres[tile.n].tint.with-alpha(0.14) 100%) : transparent;
+                            clicked => { Ui.pick-genre(Ui.genres[tile.n].id); }
+                            // Une affiche du genre, posée de biais dans le coin.
+                            if tile.n < Ui.genres.length && Ui.genres[tile.n].has-art: Rectangle {
+                                x: parent.width - self.width + 3px;
+                                y: 13px;
+                                width: 48px;
+                                height: 72px;
+                                border-radius: 7px;
+                                clip: true;
+                                transform-rotation: 17deg;
+                                transform-origin: { x: self.width / 2, y: self.height / 2 };
+                                Image { source: Ui.genres[tile.n].art; width: 100%; height: 100%; image-fit: cover; }
+                            }
+                            if tile.n < Ui.genres.length: Text {
+                                x: 14px;
+                                width: parent.width - 58px;
+                                height: 100%;
+                                vertical-alignment: center;
+                                text: Ui.genres[tile.n].name;
+                                color: Theme.text;
+                                font-size: 14px;
+                                font-weight: 800;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                if Ui.results-title != "": Text { text: Ui.results-title; font-family: Theme.display; font-size: 19px; color: Theme.text; wrap: word-wrap; }
+                for line in (Ui.results.length + root.columns - 1) / root.columns: HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    for c in root.columns: cell := Rectangle {
+                        property <int> n: line * root.columns + c;
+                        width: root.cell;
+                        height: root.cell * 1.5;
+                        if cell.n < Ui.results.length: GridPoster {
+                            card: Ui.results[cell.n];
+                            clicked => { Ui.open(Ui.results[cell.n].key); }
+                        }
+                    }
+                }
+                if Ui.searching: HorizontalLayout { alignment: center; padding: 16px; Spinner { } }
+                if !Ui.searching && Ui.query != "" && Ui.results.length == 0: Empty {
+                    icon: @image-url("../assets/icons/search.svg");
+                    title: "Rien trouvé";
+                    text: "Essaie un autre titre, ou vérifie l'orthographe.";
+                }
+            }
+        }
+    }
+}
+
+// Une chaîne et ce qu'elle montre : la vignette d'une rangée « En ce moment » ou « Ce soir ».
+component ShowCard inherits Press {
+    in property <Show> show;
+    width: 196px;
+    height: 160px;
+    squeeze: 0.97;
+    Rectangle {
+        y: 0;
+        height: 110px;
+        border-radius: 14px;
+        clip: true;
+        background: @linear-gradient(160deg, Theme.card2 0%, Theme.ink2 100%);
+        if root.show.has-image: Image { source: root.show.image; width: 100%; height: 100%; image-fit: cover; }
+        Rectangle {
+            x: 7px;
+            y: 7px;
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            background: #e9e6df;
+            if root.show.has-logo: Image { source: root.show.logo; x: 3px; y: 3px; width: 28px; height: 28px; image-fit: contain; }
+            if !root.show.has-logo: Text { text: root.show.channel; font-size: 8px; font-weight: 800; color: Theme.ink; wrap: word-wrap; horizontal-alignment: center; vertical-alignment: center; width: 30px; x: 2px; }
+        }
+        if root.show.live: Rectangle {
+            y: parent.height - 4px;
+            height: 4px;
+            background: #ffffff33;
+            Rectangle { x: 0; width: parent.width * root.show.progress; background: Theme.amber; }
+        }
+    }
+    Text { y: 116px; width: parent.width; text: root.show.title; font-size: 13px; font-weight: 700; color: Theme.text; overflow: elide; }
+    Text { y: 136px; width: parent.width; text: root.show.time; font-size: 11px; color: Theme.faint; overflow: elide; }
+}
+
+export component TvScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    property <length> art-h: (root.width - 2 * Theme.gap) * 0.5625;
+    // Une autre famille de chaînes : on repart du haut.
+    property <int> nonce: Ui.tv-nonce;
+    changed nonce => { scroll.content-y = 0; }
+
+    VerticalLayout {
+        padding-top: root.top + 14px;
+        spacing: 12px;
+        HorizontalLayout {
+            padding-left: Theme.gap;
+            padding-right: Theme.gap;
+            Text { text: "Télé"; font-family: Theme.display; font-size: 29px; font-weight: 600; color: Theme.text; vertical-alignment: TextVerticalAlignment.bottom; horizontal-stretch: 1; }
+        }
+        if Ui.tv-cats.length > 0: ChipRow {
+            labels: Ui.tv-cats;
+            current: Ui.tv-cat;
+            picked(i) => { Ui.tv-pick-cat(i); }
+        }
+        scroll := Flickable {
+            content-height: max(self.height, list.preferred-height);
+            list := VerticalLayout {
+                alignment: start;
+                spacing: 18px;
+                padding-bottom: root.bottom + 8px;
+                if Ui.tv-loading: HorizontalLayout { alignment: center; padding: 30px; Spinner { } }
+                if Ui.tv-error != "": Empty {
+                    icon: @image-url("../assets/icons/tv.svg");
+                    title: Ui.me-kid ? "La télé, c'est pour les grands" : "Pas de télé pour l'instant";
+                    text: Ui.me-kid ? "Sur un profil enfant, les chaînes en direct sont masquées." : Ui.tv-error;
+                }
+
+                // La chaîne à l'affiche : ce qui passe, en grand.
+                if Ui.tv-feature.id != "": VerticalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    spacing: 10px;
+                    Press {
+                        height: root.art-h;
+                        squeeze: 0.985;
+                        clicked => { if Ui.tv-feature.live { Ui.tv-play(Ui.tv-feature.id); } }
+                        Rectangle {
+                            border-radius: 18px;
+                            clip: true;
+                            background: @linear-gradient(160deg, Theme.card2 0%, Theme.ink2 100%);
+                            if Ui.tv-feature.has-image: Image { source: Ui.tv-feature.image; width: 100%; height: 100%; image-fit: cover; }
+                            Rectangle { background: @linear-gradient(180deg, #0b0c1400 45%, #0b0c14e6 100%); }
+                            Rectangle {
+                                x: 12px;
+                                y: parent.height - 56px;
+                                width: 44px;
+                                height: 44px;
+                                border-radius: 11px;
+                                background: #e9e6df;
+                                if Ui.tv-feature.has-logo: Image { source: Ui.tv-feature.logo; x: 4px; y: 4px; width: 36px; height: 36px; image-fit: contain; }
+                                if !Ui.tv-feature.has-logo: Text { text: Ui.tv-feature.name; font-size: 9px; font-weight: 800; color: Theme.ink; wrap: word-wrap; x: 2px; width: 40px; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            Text { x: 66px; y: parent.height - 54px; width: parent.width - 130px; text: Ui.tv-feature.name; font-size: 13px; font-weight: 800; color: Theme.text; overflow: elide; }
+                            Text { x: 66px; y: parent.height - 34px; width: parent.width - 130px; text: Ui.tv-feature.time; font-size: 11px; font-weight: 700; color: Theme.muted; overflow: elide; }
+                            if Ui.tv-feature.live: Rectangle {
+                                x: parent.width - 58px;
+                                y: parent.height - 58px;
+                                width: 46px;
+                                height: 46px;
+                                border-radius: 23px;
+                                background: Theme.amber;
+                                Icon { source: @image-url("../assets/icons/play.svg"); tint: Theme.on-amber; x: 12px; y: 12px; width: 22px; height: 22px; }
+                            }
+                        }
+                    }
+                    Text { text: Ui.tv-feature.title; font-family: Theme.display; font-size: 21px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff1f;
+                        Rectangle { x: 0; width: parent.width * Ui.tv-feature.progress; border-radius: 2px; background: Theme.amber; }
+                    }
+                    if Ui.tv-feature.text != "": Text { text: Ui.tv-feature.text; font-size: 13px; color: Theme.muted; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, 52px); }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button {
+                            text: Ui.tv-feature.live ? "Regarder" : "Pas de flux";
+                            enabled: Ui.tv-feature.live;
+                            icon: @image-url("../assets/icons/play.svg");
+                            has-icon: true;
+                            height: 46px;
+                            clicked => { Ui.tv-play(Ui.tv-feature.id); }
+                        }
+                        Button {
+                            text: "Programme";
+                            kind: "glass";
+                            icon: @image-url("../assets/icons/clock.svg");
+                            has-icon: true;
+                            height: 46px;
+                            clicked => { Ui.tv-guide-open(Ui.tv-feature.id); }
+                        }
+                    }
+                }
+
+                // En ce moment ou ce soir.
+                if Ui.channels.length > 0: VerticalLayout {
+                    spacing: 12px;
+                    ChipRow {
+                        labels: ["En ce moment", Ui.tv-soir];
+                        current: Ui.tv-mode;
+                        picked(i) => { Ui.tv-pick-mode(i); }
+                    }
+                    Flickable {
+                        height: 160px;
+                        content-width: max(self.width, rail.preferred-width);
+                        rail := HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            padding-left: Theme.gap;
+                            padding-right: Theme.gap;
+                            for s in Ui.tv-shows: ShowCard { show: s; clicked => { Ui.tv-show(s.id); } }
+                        }
+                    }
+                }
+
+                if Ui.channels.length > 0: SectionTitle { text: "Les chaînes"; }
+                if Ui.channels.length > 0: VerticalLayout {
+                    padding-left: Theme.gap - 4px;
+                    padding-right: Theme.gap - 4px;
+                    spacing: 8px;
+                    for c in Ui.channels: Press {
+                        height: 84px;
+                        squeeze: 0.98;
+                        border-radius: 18px;
+                        background: c.id == Ui.tv-feature.id ? Theme.card2 : self.down ? Theme.card2 : Theme.card;
+                        clicked => { Ui.tv-pick(c.id); }
+                        Rectangle {
+                            x: 10px;
+                            y: 12px;
+                            width: 60px;
+                            height: 60px;
+                            border-radius: 13px;
+                            background: #e9e6df;
+                            clip: true;
+                            opacity: c.live ? 1 : 0.5;
+                            if c.has-logo: Image { source: c.logo; x: 6px; y: 6px; width: 48px; height: 48px; image-fit: contain; }
+                            if !c.has-logo: Text {
+                                text: c.name;
+                                x: 4px;
+                                width: parent.width - 8px;
+                                height: 100%;
+                                wrap: word-wrap;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                font-size: 11px;
+                                font-weight: 800;
+                                color: Theme.ink;
+                            }
+                        }
+                        Text { x: 82px; y: 11px; width: parent.width - 140px; text: c.num + "  " + c.name; font-size: 11px; font-weight: 800; color: Theme.peri; overflow: elide; }
+                        Text { x: 82px; y: 28px; width: parent.width - 140px; text: c.now; font-size: 14px; font-weight: 700; color: Theme.text; overflow: elide; }
+                        Text { x: 82px; y: 49px; width: parent.width - 140px; text: c.next; font-size: 11px; color: Theme.faint; overflow: elide; }
+                        Rectangle {
+                            x: 82px;
+                            y: 70px;
+                            width: parent.width - 140px;
+                            height: 3px;
+                            border-radius: 2px;
+                            background: #ffffff1a;
+                            Rectangle { x: 0; width: parent.width * c.progress; border-radius: 2px; background: Theme.amber; }
+                        }
+                        // Lire directement, sans passer par la vignette du haut.
+                        if c.live: Press {
+                            x: parent.width - 52px;
+                            y: 21px;
+                            width: 42px;
+                            height: 42px;
+                            border-radius: 21px;
+                            background: self.down ? Theme.amber-deep : #ffffff17;
+                            clicked => { Ui.tv-play(c.id); }
+                            Icon { source: @image-url("../assets/icons/play.svg"); x: 11px; y: 11px; width: 20px; height: 20px; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Le programme d'une chaîne, en feuille qui monte du bas.
+    if Ui.tv-sheet != "": Rectangle {
+        background: #05060ac7;
+        TouchArea { clicked => { Ui.tv-guide-close(); } }
+        Rectangle {
+            y: parent.height * 0.18;
+            height: parent.height * 0.82;
+            background: Theme.ink2;
+            border-top-left-radius: 26px;
+            border-top-right-radius: 26px;
+            clip: true;
+            TouchArea { }
+            VerticalLayout {
+                padding-top: 16px;
+                spacing: 8px;
+                HorizontalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: 10px;
+                    spacing: 10px;
+                    Text { text: Ui.tv-sheet-name; font-family: Theme.display; font-size: 20px; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Press {
+                        width: 40px;
+                        height: 40px;
+                        clicked => { Ui.tv-guide-close(); }
+                        Icon { source: @image-url("../assets/icons/close.svg"); tint: Theme.muted; x: 10px; y: 10px; width: 20px; height: 20px; }
+                    }
+                }
+                Flickable {
+                    content-height: max(self.height, guide.preferred-height);
+                    guide := VerticalLayout {
+                        alignment: start;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-bottom: 18px;
+                        spacing: 6px;
+                        for p in Ui.tv-guide: Rectangle {
+                            border-radius: 14px;
+                            background: p.now ? Theme.card2 : transparent;
+                            height: entry.preferred-height;
+                            entry := HorizontalLayout {
+                                padding: 11px;
+                                spacing: 12px;
+                                Text { text: p.time; width: 54px; font-size: 13px; font-weight: 800; color: p.now ? Theme.amber : Theme.peri; }
+                                VerticalLayout {
+                                    spacing: 4px;
+                                    horizontal-stretch: 1;
+                                    Text { text: p.title; font-size: 14px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                                    if p.sub != "": Text { text: p.sub; font-size: 11px; color: Theme.faint; wrap: word-wrap; }
+                                    if p.now: Rectangle {
+                                        height: 3px;
+                                        border-radius: 2px;
+                                        background: #ffffff1f;
+                                        Rectangle { x: 0; width: parent.width * p.progress; border-radius: 2px; background: Theme.amber; }
+                                    }
+                                    if p.text != "": Text { text: p.text; font-size: 12px; color: Theme.muted; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, p.now ? 66px : 34px); }
+                                }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    padding-bottom: 12px + root.bottom;
+                    Button {
+                        text: "Regarder en direct";
+                        icon: @image-url("../assets/icons/play.svg");
+                        has-icon: true;
+                        clicked => { Ui.tv-play(Ui.tv-sheet); }
+                    }
+                }
+            }
+        }
+    }
+}

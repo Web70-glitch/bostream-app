@@ -1,0 +1,177 @@
+// Les pages « Plateforme », « Les sagas » et la page d'une saga.
+import { Theme } from "theme.slint";
+import { Ui, HubFilm } from "state.slint";
+import { Button, Press, Icon, Spinner, Shelf, Fade } from "widgets.slint";
+
+component Film inherits Press {
+    in property <HubFilm> film;
+    in property <int> number;
+    squeeze: 0.98;
+    height: row.preferred-height;
+    border-radius: 16px;
+    background: self.down ? #ffffff0f : transparent;
+    row := HorizontalLayout {
+        padding-left: Theme.gap;
+        padding-right: Theme.gap;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 14px;
+        Text {
+            text: root.number;
+            width: 24px;
+            font-family: Theme.display;
+            font-size: 22px;
+            font-weight: 700;
+            color: root.film.done ? Theme.faint : Theme.peri;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 76px;
+            height: 114px;
+            border-radius: 11px;
+            clip: true;
+            background: Theme.card;
+            Image {
+                source: root.film.image;
+                width: 100%;
+                height: 100%;
+                image-fit: cover;
+                opacity: root.film.has-image ? (root.film.done ? 0.55 : 1) : 0;
+                animate opacity { duration: 260ms; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 5px;
+            Text { text: root.film.title; font-size: 15px; font-weight: 700; color: root.film.done ? Theme.muted : Theme.text; wrap: word-wrap; }
+            Text { text: root.film.meta; font-size: 12px; color: Theme.faint; wrap: word-wrap; }
+            if root.film.done: HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+                Icon { source: @image-url("../assets/icons/checkc.svg"); tint: Theme.amber; width: 15px; height: 15px; }
+                Text { text: "Vu"; font-size: 12px; font-weight: 700; color: Theme.amber; vertical-alignment: center; }
+            }
+            if root.film.progress > 0: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: #ffffff24;
+                Rectangle { x: 0; width: parent.width * min(1, root.film.progress); border-radius: 2px; background: Theme.amber; }
+            }
+        }
+    }
+}
+
+export component HubScreen inherits Rectangle {
+    in property <length> top;
+    in property <length> bottom;
+    background: Theme.ink;
+    property <bool> art: Ui.hub == "platform" || Ui.hub == "saga";
+    property <int> nonce: Ui.hub-nonce;
+    changed nonce => { scroll.content-y = Ui.hub-scroll; }
+
+    scroll := Flickable {
+        content-height: column.preferred-height;
+        changed content-y => { Ui.hub-scrolled(self.content-y); }
+        column := VerticalLayout {
+            alignment: start;
+            spacing: 22px;
+            padding-bottom: root.bottom + 30px;
+
+            if root.art: Rectangle {
+                height: root.width * 0.72;
+                Image {
+                    source: Ui.hub-art;
+                    width: 100%;
+                    height: 100%;
+                    image-fit: cover;
+                    opacity: Ui.hub-has-art ? 1 : 0;
+                    animate opacity { duration: 400ms; easing: ease-out; }
+                }
+                Fade { y: parent.height * 0.25; height: parent.height * 0.75 + 1px; }
+                Rectangle { y: 0; height: root.top + 36px; background: @linear-gradient(180deg, #0b0c14bf 0%, #0b0c1400 100%); }
+                VerticalLayout {
+                    y: parent.height - self.preferred-height;
+                    height: self.preferred-height;
+                    padding-left: Theme.gap;
+                    padding-right: Theme.gap;
+                    spacing: 7px;
+                    if Ui.hub == "platform" && Ui.hub-has-logo: HorizontalLayout {
+                        alignment: start;
+                        Rectangle {
+                            width: 62px;
+                            height: 62px;
+                            border-radius: 16px;
+                            clip: true;
+                            Image { source: Ui.hub-logo; width: 100%; height: 100%; image-fit: cover; }
+                        }
+                    }
+                    Text { text: Ui.hub-title; font-family: Theme.display; font-size: 31px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                    Text { text: Ui.hub-sub; font-size: 12px; font-weight: 700; color: Theme.peri; wrap: word-wrap; }
+                }
+            }
+            if !root.art: VerticalLayout {
+                padding-top: root.top + 70px;
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 6px;
+                Text { text: Ui.hub-title; font-family: Theme.display; font-size: 31px; font-weight: 700; color: Theme.text; wrap: word-wrap; }
+                Text { text: Ui.hub-sub; font-size: 13px; color: Theme.muted; wrap: word-wrap; }
+            }
+
+            if Ui.hub-overview != "" || Ui.hub-action != "": VerticalLayout {
+                padding-left: Theme.gap;
+                padding-right: Theme.gap;
+                spacing: 14px;
+                if Ui.hub-action != "": Button {
+                    text: Ui.hub-action;
+                    icon: @image-url("../assets/icons/play.svg");
+                    has-icon: true;
+                    clicked => { Ui.open(Ui.hub-action-key); }
+                }
+                if Ui.hub-overview != "": Text { text: Ui.hub-overview; font-size: 14px; color: Theme.muted; wrap: word-wrap; }
+            }
+
+            if Ui.hub-loading: HorizontalLayout { alignment: center; padding: 16px; Spinner { } }
+            if Ui.hub-error != "": VerticalLayout {
+                padding: 30px;
+                spacing: 12px;
+                Text { text: Ui.hub-error; color: Theme.muted; horizontal-alignment: center; wrap: word-wrap; }
+                Button { text: "Réessayer"; kind: "glass"; clicked => { Ui.hub-retry(); } }
+            }
+
+            for row in Ui.hub-rows: Shelf {
+                title: row.title;
+                cards: row.cards;
+                wide: row.wide;
+                caption: row.caption;
+                ranked: row.ranked;
+                picked(key) => { Ui.open(key); }
+            }
+
+            if Ui.hub-films.length > 0: VerticalLayout {
+                spacing: 2px;
+                for f[i] in Ui.hub-films: Film { film: f; number: i + 1; clicked => { Ui.open(f.key); } }
+            }
+        }
+    }
+
+    // L'heure et la batterie restent lisibles quand les affiches passent dessous.
+    Rectangle {
+        y: 0;
+        height: root.top + 14px;
+        background: @linear-gradient(180deg, #0b0c14 0%, #0b0c14d9 70%, #0b0c1400 100%);
+        opacity: min(1, max(0, -scroll.content-y / 120px));
+    }
+
+    // Le bouton retour reste sous le pouce, même en bas de page.
+    Press {
+        x: 14px;
+        y: root.top + 10px;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: #0b0c14b8;
+        clicked => { Ui.back(); }
+        Icon { source: @image-url("../assets/icons/left.svg"); x: 11px; y: 11px; }
+    }
+}

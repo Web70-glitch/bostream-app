@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application'
+}
+
+// L'application Android de Bostream.
+// Signature : la clé n'est jamais dans le dépôt. « -Psigning=<dossier> » désigne un dossier qui contient
+// keystore.properties (storeFile, storePassword, keyAlias, keyPassword) et la clé. Sans lui, la version publiée
+// est signée avec la clé d'essai du poste : elle s'installe, mais ne pourra pas être mise à jour depuis un autre.
+def signingDir = findProperty('signing')
+def keystoreProps = new Properties()
+def keystoreFile = signingDir ? rootProject.file(signingDir + '/keystore.properties') : null
+if (keystoreFile?.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
+android {
+    namespace 'app.bostream'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.bostream'
+        minSdk 26
+        targetSdk 34
+        versionCode((findProperty('appCode') ?: '3') as int)
+        versionName '2.15'
+        // Adresse proposée au premier lancement : « -Pserver=https://films.example.org », ou rien.
+        resValue 'string', 'home', (findProperty('server') ?: '') as String
+    }
+    signingConfigs {
+        release {
+            if (keystoreFile?.exists()) {
+                storeFile rootProject.file(signingDir + '/' + keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        debug {
+            ndk { abiFilters 'x86_64' }
+            // -Pallege : essayer la réduction de la version publiée sur la version d'essai.
+            if (project.hasProperty('allege')) {
+                minifyEnabled true
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            }
+        }
+        release {
+            // Skia (le moteur d'affichage) n'existe pas tout fait pour les vieux téléphones 32 bits.
+            ndk { abiFilters 'arm64-v8a' }
+            signingConfig keystoreFile?.exists() ? signingConfigs.release : signingConfigs.debug
+            // Retire le code Java qui ne sert pas (Media3 et OkHttp en apportent beaucoup).
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packagingOptions { jniLibs { useLegacyPackaging = true } }
+    lint { checkReleaseBuilds false }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+dependencies {
+    // La version de Media3 suit celle du décodeur FFmpeg de Jellyfin (DTS, TrueHD, AC3…).
+    def media3 = '1.9.0'
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
+    implementation "androidx.media3:media3-datasource-okhttp:$media3"
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1'
+    implementation 'androidx.core:core:1.17.0'
+}

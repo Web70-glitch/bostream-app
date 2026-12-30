@@ -1,0 +1,98 @@
+// Le logo (V, point, mot) et son animation d'ouverture.
+import { Theme } from "theme.slint";
+
+// Les places viennent du redessin du logo, pour une largeur de 250 px.
+export component Emblem inherits Rectangle {
+    property <float> k: self.width / 250px;
+    width: 250px;
+    height: self.width * 0.7154;
+    Image { x: 36px * root.k; y: 0; width: 150.58px * root.k; height: 113.47px * root.k; source: @image-url("../assets/brand/v.svg"); }
+    Rectangle {
+        x: 143.8px * root.k;
+        y: 70.69px * root.k;
+        width: 42.79px * root.k;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.amber;
+    }
+    Image { x: 0; y: 121.39px * root.k; width: root.width; height: 57.46px * root.k; source: @image-url("../assets/brand/mot.svg"); }
+}
+
+// Moins de deux secondes : le point ambre apparaît, glisse à côté du V qui se révèle, le mot monte
+// lettre par lettre, puis une goutte du point va se poser après le « m ».
+export component Splash inherits Rectangle {
+    callback reveal();
+    callback done();
+    // Tant que rien ne se voit derrière, l'appli ne se dessine pas : l'animation reste fluide.
+    property <bool> fading: root.t >= 1500;
+    changed fading => { root.reveal(); }
+    property <bool> started: false;
+    // Le temps écoulé, en millisecondes : tout le reste s'en déduit.
+    property <float> t: 0;
+    animate t { duration: 1750ms; }
+
+    background: Theme.ink;
+    opacity: 1 - root.part(1500, 250);
+
+    pure function part(from: float, length: float) -> float { return max(0, min(1, (root.t - from) / length)); }
+    pure function ease(x: float) -> float { return 1 - (1 - x) * (1 - x) * (1 - x); }
+    pure function smooth(x: float) -> float { return x * x * (3 - 2 * x); }
+
+    TouchArea { }
+    // Un court délai : la première image doit être à l'écran avant que le temps ne coure.
+    Timer { interval: 150ms; running: !root.started; triggered => { root.started = true; root.t = 1750; } }
+    Timer { interval: 1850ms; running: root.started; triggered => { root.done(); } }
+
+    Rectangle {
+        width: 250px;
+        height: 178.85px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        // Le V se dévoile de gauche à droite, comme un rideau qu'on tire.
+        Rectangle {
+            x: 36px;
+            y: 0;
+            width: 150.58px * root.ease(root.part(260, 420));
+            height: 113.47px;
+            clip: true;
+            Image { x: 0; y: 0; width: 150.58px; height: 113.47px; source: @image-url("../assets/brand/v.svg"); }
+        }
+        Rectangle {
+            property <float> go: root.smooth(root.part(180, 420));
+            x: 125px + 40.19px * self.go - self.width / 2;
+            y: 89.43px + 2.65px * self.go - self.height / 2;
+            width: root.started ? 42.79px * root.ease(root.part(0, 170)) : 0px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.amber;
+        }
+
+        for source[i] in [
+            @image-url("../assets/brand/lettre0.svg"), @image-url("../assets/brand/lettre1.svg"),
+            @image-url("../assets/brand/lettre2.svg"), @image-url("../assets/brand/lettre3.svg"),
+            @image-url("../assets/brand/lettre4.svg"), @image-url("../assets/brand/lettre5.svg"),
+            @image-url("../assets/brand/lettre6.svg"), @image-url("../assets/brand/lettre7.svg"),
+        ]: Image {
+            property <float> p: root.ease(root.part(580 + i * 55, 300));
+            x: 0;
+            y: 121.39px + 18px * (1 - self.p);
+            width: 250px;
+            height: 57.46px;
+            source: source;
+            opacity: self.p;
+        }
+
+        // Le point final du mot sort du gros point et glisse à sa place.
+        if root.t >= 880: Rectangle {
+            // Lancée vers la droite puis elle tombe : elle contourne le « m ».
+            property <float> go: root.part(880, 340);
+            x: 165.19px + 77.55px * root.ease(self.go) - self.width / 2;
+            y: 92.08px + 79.51px * self.go * self.go - self.height / 2;
+            width: 14.53px;
+            height: 14.53px;
+            border-radius: 7.27px;
+            background: Theme.amber;
+        }
+    }
+}
