@@ -3,6 +3,16 @@
 <p align="center">L'application Android de <a href="https://github.com/Web70-glitch/bostream">Bostream</a>,
 un site de streaming personnel auto-hébergé.</p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Rust-1.99-B7410E?style=flat-square&logo=rust&logoColor=white" alt="Rust 1.99">
+  <img src="https://img.shields.io/badge/Slint-1.19-2379F4?style=flat-square" alt="Slint 1.19">
+  <img src="https://img.shields.io/badge/Java-17-B07219?style=flat-square&logo=openjdk&logoColor=white" alt="Java 17">
+  <img src="https://img.shields.io/badge/Media3-1.9-555555?style=flat-square" alt="Media3 1.9">
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Gradle-8.14-02303A?style=flat-square&logo=gradle&logoColor=white" alt="Gradle 8.14">
+  <img src="https://img.shields.io/badge/licence-AGPL--3.0-663399?style=flat-square" alt="licence AGPL-3.0">
+</p>
+
 > **In short (English).** Android client for a self-hosted Bostream server. Interface written in Rust with
 > [Slint](https://slint.dev), video played by ExoPlayer. No content is included. Documentation in French. AGPL-3.0.
 
